@@ -1,0 +1,2 @@
+   Compiling investment-atlas v0.9.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized] target(s) in 8.30s

@@ -1,0 +1,10 @@
+docs/workstation/screens-0.7.0/research-library-company-overview.png 1600x940
+docs/workstation/screens-0.7.0/research-library-company.png 1600x940
+docs/workstation/screens-0.7.0/research-library-connections.png 1600x940
+docs/workstation/screens-0.7.0/research-library-industries.png 1600x940
+docs/workstation/screens-0.7.0/research-library-light.png 1600x940
+docs/workstation/screens-0.7.0/research-library-list.png 1600x940
+docs/workstation/screens-0.7.0/research-library-macro.png 1600x940
+docs/workstation/screens-0.7.0/compact/research-library-connections.png 1024x720
+docs/workstation/screens-0.7.0/compact/research-library-filter.png 900x700
+docs/workstation/screens-0.7.0/compact/research-library-list.png 1024x720

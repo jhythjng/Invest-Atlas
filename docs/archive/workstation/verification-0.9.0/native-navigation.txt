@@ -1,0 +1,5 @@
+Native Linux 1600x940, X11 input with one isolated fixture workspace.
+Buy question switched from 4/5 to 5/5, raising the visible weighted total from 48/100 to 50/100.
+Entered a Korean comment, then switched through Sell and Hold and returned to Buy.
+Sell 0/5 and the distinct unscored Buy question both persisted to SQLite.
+Clicked the plan snapshot button. The latest database history version contained the same answers, comment and snapshot timestamp.

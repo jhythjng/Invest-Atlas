@@ -1,0 +1,5 @@
+docs/workstation/screens-0.11.0/library-pdf.png 1600x940
+docs/workstation/screens-0.11.0/pdf-library-list.png 1600x940
+docs/workstation/screens-0.11.0/pdf-reading.png 1600x940
+docs/workstation/screens-0.11.0/pdf-tools.png 1600x940
+docs/workstation/screens-0.11.0/compact/pdf-reading.png 1024x720

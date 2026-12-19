@@ -1,0 +1,5 @@
+   Compiling investment-atlas v0.3.6 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.31s
+     Running `target/debug/examples/verify_price_legacy /workspace/work/fixture-036.vfDiQ4`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.3.6.

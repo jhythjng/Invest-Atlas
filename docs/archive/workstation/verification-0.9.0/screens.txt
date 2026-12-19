@@ -1,0 +1,8 @@
+docs/workstation/screens-0.9.0/decision-buy.png 1600x940
+docs/workstation/screens-0.9.0/decision-hold.png 1600x940
+docs/workstation/screens-0.9.0/decision-list.png 1600x940
+docs/workstation/screens-0.9.0/decision-plan.png 1600x940
+docs/workstation/screens-0.9.0/decision-read.png 1600x940
+docs/workstation/screens-0.9.0/decision-sell.png 1600x940
+docs/workstation/screens-0.9.0/decision-summary.png 1600x940
+docs/workstation/screens-0.9.0/compact/decision-buy.png 1024x720

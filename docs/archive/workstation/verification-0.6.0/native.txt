@@ -1,0 +1,5 @@
+   Compiling investment-atlas v0.6.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `release` profile [optimized] target(s) in 2m 05s
+Native release smoke: executable launched with --data-dir on a fresh directory under Xvfb.
+xwininfo: "Investment Atlas Studio" ("InvestmentAtlas" "InvestmentAtlas") 1600x960
+A fresh SQLite workspace and native application window were created.

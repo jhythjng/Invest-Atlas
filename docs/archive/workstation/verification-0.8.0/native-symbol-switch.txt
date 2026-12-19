@@ -1,0 +1,7 @@
+Investment Atlas Studio 0.8.0 company flow, Linux Xvfb :103, 1024×720
+1. Opened Samsung Electronics company detail from disposable three-symbol work space.
+2. Clicked 종목 전환, typed 000660, and saw SK하이닉스 as the only candidate.
+3. Pressed Enter. The header, period chart, and active work tab switched to SK하이닉스, and the Samsung tab remained open.
+4. Clicked ‹ 관심 종목 and returned to the current watchlist table without losing either open work tab.
+5. The compact company header kept the research actions beside the quote. The chart line and trading range appeared on the first scrollable screen.
+Evidence: switch-filtered.png, switch-complete.png, switch-return.png in this directory.

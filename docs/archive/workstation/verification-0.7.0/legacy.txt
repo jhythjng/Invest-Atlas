@@ -1,0 +1,5 @@
+Original 0.2.0 sample before the migration: SQLite schema 1.
+    Finished `dev` profile [unoptimized] target(s) in 0.34s
+     Running `target/debug/examples/verify_legacy /tmp/atlas-library-070-legacy.2TBocb`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.7.0.

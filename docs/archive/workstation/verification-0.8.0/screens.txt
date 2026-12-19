@@ -1,0 +1,7 @@
+docs/workstation/screens-0.8.0/market-company.png 1600x940
+docs/workstation/screens-0.8.0/market-portfolio-exposure.png 1600x940
+docs/workstation/screens-0.8.0/market-portfolio.png 1600x940
+docs/workstation/screens-0.8.0/market-watchlist-light.png 1600x940
+docs/workstation/screens-0.8.0/market-watchlist.png 1600x940
+docs/workstation/screens-0.8.0/market-workspace.png 1600x940
+docs/workstation/screens-0.8.0/compact/market-watchlist.png 1024x720

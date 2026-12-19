@@ -1,0 +1,15 @@
+{
+  "charts": {
+    "line": [960, 540],
+    "time": [1120, 630],
+    "bar": [880, 660],
+    "horizontalBar": [880, 660],
+    "pie": [560, 560],
+    "scatter": [800, 600],
+    "heatmap": [960, 720],
+    "other": [960, 600]
+  },
+  "maximum": { "chart": 1280, "table": 1280, "image": 1000 },
+  "bounds": { "chartWidth": [180, 2560], "chartHeight": [120, 1400], "ratio": [0.2, 6] },
+  "horizontalRows": { "rowHeight": 28, "surround": 116, "heightLimit": 1400 }
+}

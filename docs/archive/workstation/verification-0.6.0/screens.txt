@@ -1,0 +1,6 @@
+docs/workstation/screens-0.6.0/block-editor.png 1600x940
+docs/workstation/screens-0.6.0/company.png 1600x940
+docs/workstation/screens-0.6.0/library-pdf.png 1600x940
+docs/workstation/screens-0.6.0/research-board.png 1600x940
+docs/workstation/screens-0.6.0/research-collection.png 1600x940
+docs/workstation/screens-0.6.0/compact/research-collection.png 1366x768

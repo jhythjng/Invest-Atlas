@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "batch_id": "example-2026-11-30",
+  "reports": [
+    {
+      "report_id": "example-capex",
+      "title": "가상 기업의 설비 투자와 비용 전망",
+      "kind": "종목",
+      "occurred_at": "2026-11-28",
+      "published_at": "2026-11-29",
+      "analyzed_at": "2026-11-30",
+      "provider": "사용자가 선택한 AI 제공자",
+      "regions": ["US"],
+      "industries": ["클라우드 및 데이터센터/데이터센터/전력"],
+      "companies": [{"name": "Example Infrastructure", "exchange": "NASDAQ", "ticker": "EXAMPLE", "region": "US", "exposure": "direct"}],
+      "importance": 65,
+      "confidence": 55,
+      "relevance": 20,
+      "importance_reason": "비용과 전력 수요에 파급효과가 있을 수 있음",
+      "impact": "mixed",
+      "horizon": "12개월",
+      "event_type": "설비 투자",
+      "event_title": "데이터센터 계획",
+      "event_date": "2026-11-28",
+      "keywords": ["전력", "설비투자"],
+      "facts": [{"kind": "AI 추론", "text": "가상 예시이며 실제 기업 수치가 아닙니다.", "source": "예시"}],
+      "figures": [
+        {
+          "company": {"name": "Example Infrastructure", "exchange": "NASDAQ", "ticker": "EXAMPLE", "region": "US"},
+          "metric": "설비 투자", "period": "FY2027", "as_of": "2026-11-30", "currency": "USD",
+          "unit": "million", "basis": "consolidated", "kind": "estimate", "origin": "AI", "source": "가상 예시", "value": 120
+        }
+      ],
+      "previous_outlook": "110",
+      "revised_outlook": "120",
+      "change_reason": "가상 전력 투자 반영",
+      "risks": ["전력 확보 지연"],
+      "implications": ["실제 자료와 비교하기 위한 형식 예시"],
+      "checks": ["원문 공시 확인"],
+      "sources": [{"title": "가상 원문", "url": "https://example.org/investor-letter", "page": "4", "published_at": "2026-11-29"}],
+      "theses": [{"title": "전력 공급 가설", "assessment": "판단 보류", "evidence": "근거를 검증할 필요가 있음", "counter_evidence": "가상 수치", "checks": ["전력 계약 확인"]}],
+      "discovery": [{"company": {"name": "Example Infrastructure", "exchange": "NASDAQ", "ticker": "EXAMPLE", "region": "US"}, "criteria": ["구조적 성장"], "reason": "예시", "idea": "전력 확보 능력 비교", "checks": ["공시 확인"]}],
+      "body": "# 데이터센터 투자\n\n가상 수치 분석입니다.\n\n```echarts\n{\"series\":[{\"type\":\"bar\",\"data\":[110,120]}]}\n```\n"
+    }
+  ]
+}

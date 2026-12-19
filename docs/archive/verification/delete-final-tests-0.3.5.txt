@@ -1,0 +1,100 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.30s
+     Running unittests src/lib.rs (target/debug/build/investment-atlas/b73930b11c64bcaf/out/investment_atlas-b73930b11c64bcaf)
+
+running 23 tests
+test deletion::tests::deleted_templates_stay_deleted_across_restart_and_can_be_restored ... ok
+test database::capture_thesis_tests::thesis_search_is_global_and_keeps_existing_archived_link ... ok
+test deletion::tests::stock_and_attachment_restore_independently_without_losing_history_or_bytes ... ok
+test kind_catalog::tests::live_kind_refresh_round_trips_all_markets ... ignored, requires access to the live KRX KIND endpoint
+test market_outlook::tests::missing_scores_and_notes_round_trip_independently ... ok
+test market_outlook::tests::score_bands_cover_both_ends_and_neutral ... ok
+test research_view::financial_tests::finance_date_cell_stays_at_the_viewport_left_edge ... ok
+test research_view::financial_tests::finance_presentation_scales_money_only_and_defaults_for_legacy_settings ... ok
+test kind_catalog::tests::bundled_directory_is_complete_and_preserves_alphanumeric_codes ... ok
+test research_view::financial_tests::finance_table_scroll_moves_prices_but_not_dates ... ok
+test research_view::financial_tests::financial_cell_edits_keep_review_history_and_reject_stale_values ... ok
+test research_view::financial_tests::pasted_financial_row_saves_as_one_revision ... ok
+test research_view::financial_tests::reported_earnings_are_optional_and_remain_distinct_from_estimates ... ok
+test research_view::financial_tests::multi_row_paste_rolls_back_earlier_edits_when_a_later_review_is_stale ... ok
+test research_view::financial_tests::trend_comparison_preserves_gaps_and_uses_magnitude_for_negative_baseline ... ok
+test stock_suggest::tests::exact_matches_precede_prefixes_and_substrings ... ok
+test stock_suggest::tests::korean_names_and_tickers_filter_archived_or_linked_stocks ... ok
+test stock_suggest::tests::listing_and_saved_alias_share_one_result_but_foreign_ticker_is_separate ... ok
+test theme::tests::custom_accents_remain_readable_on_studio_surfaces ... ok
+test writing::tests::analysis_table_edits_preserve_crlf_and_escape_pipes ... ok
+test writing::tests::inline_attachment_rejects_paths_and_unsupported_files ... ok
+test writing::tests::markdown_block_ranges_keep_korean_crlf_and_fences ... ok
+test research_view::financial_tests::xlsx_preserves_numeric_types_percentage_and_missing_cells ... ok
+
+test result: ok. 22 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running unittests src/main.rs (target/debug/build/investment-atlas/28405d4a25fbf463/out/InvestmentAtlas-28405d4a25fbf463)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/core.rs (target/debug/build/investment-atlas/cd6ac01278cd0f3d/out/core-cd6ac01278cd0f3d)
+
+running 14 tests
+
+running 1 test
+test abrupt_exit_preserves_commit_and_rolls_back_partial_transaction ... ok
+test all_document_kinds_trash_atomically_and_restore_links_and_attachments ... ok
+test crash_child ... ok
+test checksum_rejects_same_size_attachment_corruption ... ok
+test deleted_backup_can_rejoin_the_list_without_restoring_workspace ... ok
+test import_is_atomic_and_preserves_existing_records ... ok
+test documents_links_versions_search_and_trash ... ok
+test newer_schema_is_rejected ... ok
+test probability_and_missing_scores ... ok
+test ten_thousand_documents ... ignored, explicit scale benchmark
+test ui_smoke_readback ... ignored, requires the manually exercised isolated UI workspace
+test valuation_units_and_edge_cases ... ok
+test wal_backup_restore_attachments_and_safety_copy ... ok
+test pagination_is_bounded ... ok
+
+test result: ok. 12 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/review_comparison.rs (target/debug/build/investment-atlas/9b549f0c249d5632/out/review_comparison-9b549f0c249d5632)
+
+running 4 tests
+test company_comparison_preserves_historical_membership_and_values ... ok
+test historical_picker_pages_and_excludes_journals ... ok
+test legacy_review_opens_without_inventing_new_values ... ok
+test compare_screen_renders_saved_values_from_worker ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests/workspace.rs (target/debug/build/investment-atlas/26ebd311cbc78a16/out/workspace-26ebd311cbc78a16)
+
+running 17 tests
+test archive_and_dated_timeline_preserve_records ... ok
+test capture_classification_preserves_legacy_notes_and_history ... ok
+test historical_settings_copies_and_user_measurements ... ok
+test home_comments_edit_four_independent_notes_and_survive_restart ... ok
+test journal_delete_cancel_confirm_and_restore_from_sidebar_trash ... ok
+test kind_choice_fills_a_new_watchlist_draft_then_saves_only_on_request ... ok
+test korean_composition_survives_save_and_reopen ... ok
+test new_menu_opens_the_requested_document_on_a_compact_window ... ok
+test open_document_tabs_and_last_selection_persist ... ok
+test palette_keyboard_selects_command_and_korean_search_opens_document ... ok
+test editor_body_and_context_fit_all_requested_displays ... ok
+test personal_market_outlook_persists_in_existing_workspace_settings ... ok
+test review_inspector_shows_prior_values_and_linked_indicator ... ok
+test settings_menu_switches_to_a_compact_selector_at_900_pixels ... ok
+test slash_menu_inserts_block_with_keyboard ... ok
+test scenario_middle_row_delete_persists_and_market_clear_can_be_cancelled ... ok
+test ticker_autocomplete_opens_a_saved_company_from_registration ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.32s
+
+   Doc-tests investment_atlas
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

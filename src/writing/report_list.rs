@@ -1,0 +1,77 @@
+use eframe::egui;
+
+pub(crate) const LABELS: [&str; 4] = ["날짜", "제목", "작성자", "출처"];
+
+pub(crate) const MAX_WIDTH: f32 = 1680.;
+pub(crate) const TITLE_WIDTH: f32 = 520.;
+
+pub(crate) fn widths(available: f32, title_limit: Option<f32>) -> [f32; 4] {
+    let available = available.clamp(235., MAX_WIDTH);
+    let date = (available * 0.16).clamp(80., 110.);
+    let author = (available * 0.18).clamp(66., 190.);
+    let source = (available * 0.22).clamp(76., 235.);
+    [
+        date,
+        (available - date - author - source)
+            .max(48.)
+            .min(title_limit.unwrap_or(TITLE_WIDTH).clamp(280., 760.)),
+        author,
+        source,
+    ]
+}
+
+pub(crate) fn cell(ui: &mut egui::Ui, width: f32, item: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 25.),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_width(width);
+            item(ui);
+        },
+    );
+}
+
+/// Column caption for a sortable list. It has no frame or padding, so the
+/// caption starts at the same x as the values below it; the sorted column is
+/// shown in the body colour with its direction arrow.
+pub(crate) fn sort_header(
+    ui: &mut egui::Ui,
+    label: &str,
+    active: bool,
+    descending: bool,
+) -> egui::Response {
+    let caption = if active {
+        egui::RichText::new(format!("{label} {}", if descending { "↓" } else { "↑" }))
+            .small()
+            .strong()
+    } else {
+        egui::RichText::new(label).small().weak()
+    };
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+            ui.add(egui::Button::new(caption).frame(false))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+        })
+        .inner
+        .on_hover_text("눌러서 정렬 · 다시 누르면 방향 전환");
+    crate::ui_audit::mark(ui, &response, &format!("{label} 정렬"), "button");
+    response
+}
+
+pub(crate) fn plain_header(ui: &mut egui::Ui, label: &str) {
+    ui.label(egui::RichText::new(label).small().weak());
+}
+
+pub(crate) fn display(value: &str) -> &str {
+    if value.trim().is_empty() {
+        "—"
+    } else {
+        value
+    }
+}
+
+pub(crate) fn text(ui: &mut egui::Ui, value: &str) {
+    ui.add(egui::Label::new(display(value)).truncate())
+        .on_hover_text(value);
+}

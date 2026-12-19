@@ -1,0 +1,5 @@
+# T
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#d4b57c"/></svg>
+```

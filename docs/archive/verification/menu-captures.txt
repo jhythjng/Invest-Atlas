@@ -1,0 +1,10 @@
+docs/studio-screenshots/menus-0.3.2/compact-nav.png 1366x768
+docs/studio-screenshots/menus-0.3.2/company.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/document-menu.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/financial-table.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/new-menu.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/palette.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/settings-compact.png 900x700
+docs/studio-screenshots/menus-0.3.2/settings.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/view-menu.png 1920x1080
+docs/studio-screenshots/menus-0.3.2/writing.png 1920x1080

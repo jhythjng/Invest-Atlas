@@ -1,0 +1,11 @@
+
+running 2 tests
+005930  179500 KRW  trade=2026-11-27 retrieved=2026-11-27 18:02:29.953247845 UTC
+KRX KIND: 2770 companies checked at 2026-11-27 18:02:29.856535554 UTC
+test kind_catalog::tests::live_kind_refresh_round_trips_all_markets ... ok
+000660  1111000 KRW  trade=2026-11-27 retrieved=2026-11-27 18:02:31.554281251 UTC
+035720  31300 KRW  trade=2026-11-27 retrieved=2026-11-27 18:02:33.148148334 UTC
+test quotes::tests::live_daily_price_and_cache ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 4.69s
+

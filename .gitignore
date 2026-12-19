@@ -1,0 +1,7 @@
+/target/
+/.tools/
+/dist/
+/data/
+/test-output/
+*.log
+/target-fast/

@@ -1,0 +1,9 @@
+
+running 2 tests
+UI Korean title/body, autosave and snapshots read back successfully
+test ui_smoke_readback ... ok
+10000 docs insert=20.008403611s, Korean search=166.361088ms
+test ten_thousand_documents ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 20.21s
+

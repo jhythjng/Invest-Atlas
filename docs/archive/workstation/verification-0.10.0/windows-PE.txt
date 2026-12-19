@@ -1,0 +1,1776 @@
+
+File: dist/InvestmentAtlas.exe
+Format: COFF-x86-64
+Arch: x86_64
+AddressSize: 64bit
+ImageFileHeader {
+  Machine: IMAGE_FILE_MACHINE_AMD64 (0x8664)
+  SectionCount: 7
+  TimeDateStamp: 2026-11-28 16:15:31 (0x6B0AFE23)
+  PointerToSymbolTable: 0x0
+  SymbolCount: 0
+  StringTableSize: 0
+  OptionalHeaderSize: 240
+  Characteristics [ (0x22)
+    IMAGE_FILE_EXECUTABLE_IMAGE (0x2)
+    IMAGE_FILE_LARGE_ADDRESS_AWARE (0x20)
+  ]
+}
+ImageOptionalHeader {
+  Magic: 0x20B
+  MajorLinkerVersion: 14
+  MinorLinkerVersion: 0
+  SizeOfCode: 10895360
+  SizeOfInitializedData: 15044608
+  SizeOfUninitializedData: 0
+  AddressOfEntryPoint: 0x1000
+  BaseOfCode: 0x1000
+  ImageBase: 0x140000000
+  SectionAlignment: 4096
+  FileAlignment: 512
+  MajorOperatingSystemVersion: 6
+  MinorOperatingSystemVersion: 0
+  MajorImageVersion: 0
+  MinorImageVersion: 0
+  MajorSubsystemVersion: 6
+  MinorSubsystemVersion: 0
+  SizeOfImage: 25960448
+  SizeOfHeaders: 1024
+  CheckSum: 0x0
+  Subsystem: IMAGE_SUBSYSTEM_WINDOWS_GUI (0x2)
+  Characteristics [ (0x8160)
+    IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE (0x40)
+    IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA (0x20)
+    IMAGE_DLL_CHARACTERISTICS_NX_COMPAT (0x100)
+    IMAGE_DLL_CHARACTERISTICS_TERMINAL_SERVER_AWARE (0x8000)
+  ]
+  SizeOfStackReserve: 1048576
+  SizeOfStackCommit: 4096
+  SizeOfHeapReserve: 1048576
+  SizeOfHeapCommit: 4096
+  NumberOfRvaAndSize: 16
+  DataDirectory {
+    ExportTableRVA: 0x0
+    ExportTableSize: 0x0
+    ImportTableRVA: 0x1808D28
+    ImportTableSize: 0x230
+    ResourceTableRVA: 0x18AD000
+    ResourceTableSize: 0x4518
+    ExceptionTableRVA: 0x188D000
+    ExceptionTableSize: 0x1ECC0
+    CertificateTableRVA: 0x0
+    CertificateTableSize: 0x0
+    BaseRelocationTableRVA: 0x18B2000
+    BaseRelocationTableSize: 0xF2E4
+    DebugRVA: 0x0
+    DebugSize: 0x0
+    ArchitectureRVA: 0x0
+    ArchitectureSize: 0x0
+    GlobalPtrRVA: 0x0
+    GlobalPtrSize: 0x0
+    TLSTableRVA: 0x1808CD8
+    TLSTableSize: 0x28
+    LoadConfigTableRVA: 0x1808B58
+    LoadConfigTableSize: 0x138
+    BoundImportRVA: 0x0
+    BoundImportSize: 0x0
+    IATRVA: 0x1809B80
+    IATSize: 0xC28
+    DelayImportDescriptorRVA: 0x0
+    DelayImportDescriptorSize: 0x0
+    CLRRuntimeHeaderRVA: 0x0
+    CLRRuntimeHeaderSize: 0x0
+    ReservedRVA: 0x0
+    ReservedSize: 0x0
+  }
+}
+DOSHeader {
+  Magic: MZ
+  UsedBytesInTheLastPage: 120
+  FileSizeInPages: 1
+  NumberOfRelocationItems: 0
+  HeaderSizeInParagraphs: 4
+  MinimumExtraParagraphs: 0
+  MaximumExtraParagraphs: 0
+  InitialRelativeSS: 0
+  InitialSP: 0
+  Checksum: 0
+  InitialIP: 0
+  InitialRelativeCS: 0
+  AddressOfRelocationTable: 64
+  OverlayNumber: 0
+  OEMid: 0
+  OEMinfo: 0
+  AddressOfNewExeHeader: 120
+}
+Import {
+  Name: bcryptprimitives.dll
+  ImportLookupTableRVA: 0x1808F58
+  ImportAddressTableRVA: 0x1809B80
+  Symbol: ProcessPrng (0)
+}
+Import {
+  Name: kernel32.dll
+  ImportLookupTableRVA: 0x1808F68
+  ImportAddressTableRVA: 0x1809B90
+  Symbol: AddVectoredExceptionHandler (0)
+  Symbol: AreFileApisANSI (0)
+  Symbol: CancelIo (0)
+  Symbol: CloseHandle (0)
+  Symbol: CompareStringOrdinal (0)
+  Symbol: CopyFileExW (0)
+  Symbol: CreateDirectoryW (0)
+  Symbol: CreateEventW (0)
+  Symbol: CreateFileA (0)
+  Symbol: CreateFileMappingA (0)
+  Symbol: CreateFileMappingW (0)
+  Symbol: CreateFileW (0)
+  Symbol: CreateMutexW (0)
+  Symbol: CreateProcessW (0)
+  Symbol: CreateThread (0)
+  Symbol: CreateToolhelp32Snapshot (0)
+  Symbol: CreateWaitableTimerExW (0)
+  Symbol: DeleteCriticalSection (0)
+  Symbol: DeleteFileA (0)
+  Symbol: DeleteFileW (0)
+  Symbol: DuplicateHandle (0)
+  Symbol: EnterCriticalSection (0)
+  Symbol: ExitProcess (0)
+  Symbol: FindClose (0)
+  Symbol: FindFirstFileExW (0)
+  Symbol: FindNextFileW (0)
+  Symbol: FlsAlloc (0)
+  Symbol: FlsFree (0)
+  Symbol: FlsSetValue (0)
+  Symbol: FlushFileBuffers (0)
+  Symbol: FlushViewOfFile (0)
+  Symbol: FormatMessageA (0)
+  Symbol: FormatMessageW (0)
+  Symbol: FreeEnvironmentStringsW (0)
+  Symbol: FreeLibrary (0)
+  Symbol: GetCommandLineW (0)
+  Symbol: GetConsoleMode (0)
+  Symbol: GetConsoleOutputCP (0)
+  Symbol: GetCurrentDirectoryW (0)
+  Symbol: GetCurrentProcess (0)
+  Symbol: GetCurrentProcessId (0)
+  Symbol: GetCurrentThread (0)
+  Symbol: GetCurrentThreadId (0)
+  Symbol: GetDiskFreeSpaceA (0)
+  Symbol: GetDiskFreeSpaceW (0)
+  Symbol: GetEnvironmentStringsW (0)
+  Symbol: GetEnvironmentVariableW (0)
+  Symbol: GetExitCodeProcess (0)
+  Symbol: GetFileAttributesA (0)
+  Symbol: GetFileAttributesExW (0)
+  Symbol: GetFileAttributesW (0)
+  Symbol: GetFileInformationByHandle (0)
+  Symbol: GetFileInformationByHandleEx (0)
+  Symbol: GetFileSize (0)
+  Symbol: GetFinalPathNameByHandleW (0)
+  Symbol: GetFullPathNameA (0)
+  Symbol: GetFullPathNameW (0)
+  Symbol: GetLastError (0)
+  Symbol: GetLogicalDrives (0)
+  Symbol: GetModuleFileNameW (0)
+  Symbol: GetModuleHandleA (0)
+  Symbol: GetModuleHandleExW (0)
+  Symbol: GetModuleHandleW (0)
+  Symbol: GetOverlappedResult (0)
+  Symbol: GetProcAddress (0)
+  Symbol: GetProcessHeap (0)
+  Symbol: GetStdHandle (0)
+  Symbol: GetSystemDirectoryW (0)
+  Symbol: GetSystemInfo (0)
+  Symbol: GetSystemTime (0)
+  Symbol: GetSystemTimeAsFileTime (0)
+  Symbol: GetSystemTimePreciseAsFileTime (0)
+  Symbol: GetTempPathA (0)
+  Symbol: GetTempPathW (0)
+  Symbol: GetTickCount (0)
+  Symbol: GetTimeZoneInformationForYear (0)
+  Symbol: GetVersionExA (0)
+  Symbol: GetVersionExW (0)
+  Symbol: GetWindowsDirectoryW (0)
+  Symbol: GlobalAlloc (0)
+  Symbol: GlobalFree (0)
+  Symbol: GlobalLock (0)
+  Symbol: GlobalSize (0)
+  Symbol: GlobalUnlock (0)
+  Symbol: HeapAlloc (0)
+  Symbol: HeapCompact (0)
+  Symbol: HeapCreate (0)
+  Symbol: HeapDestroy (0)
+  Symbol: HeapFree (0)
+  Symbol: HeapReAlloc (0)
+  Symbol: HeapSize (0)
+  Symbol: HeapValidate (0)
+  Symbol: InitializeCriticalSection (0)
+  Symbol: IsThreadAFiber (0)
+  Symbol: LeaveCriticalSection (0)
+  Symbol: LoadLibraryA (0)
+  Symbol: LoadLibraryExW (0)
+  Symbol: LoadLibraryW (0)
+  Symbol: LocalFree (0)
+  Symbol: LockFile (0)
+  Symbol: LockFileEx (0)
+  Symbol: MapViewOfFile (0)
+  Symbol: Module32FirstW (0)
+  Symbol: Module32NextW (0)
+  Symbol: MoveFileExW (0)
+  Symbol: MultiByteToWideChar (0)
+  Symbol: OutputDebugStringA (0)
+  Symbol: OutputDebugStringW (0)
+  Symbol: QueryDosDeviceW (0)
+  Symbol: QueryPerformanceCounter (0)
+  Symbol: QueryPerformanceFrequency (0)
+  Symbol: RaiseException (0)
+  Symbol: ReadFile (0)
+  Symbol: ReadFileEx (0)
+  Symbol: RtlCaptureContext (0)
+  Symbol: RtlLookupFunctionEntry (0)
+  Symbol: RtlRestoreContext (0)
+  Symbol: RtlUnwindEx (0)
+  Symbol: RtlVirtualUnwind (0)
+  Symbol: SetEndOfFile (0)
+  Symbol: SetFileAttributesW (0)
+  Symbol: SetFileInformationByHandle (0)
+  Symbol: SetFilePointer (0)
+  Symbol: SetFilePointerEx (0)
+  Symbol: SetFileTime (0)
+  Symbol: SetLastError (0)
+  Symbol: SetThreadErrorMode (0)
+  Symbol: SetThreadStackGuarantee (0)
+  Symbol: SetUnhandledExceptionFilter (0)
+  Symbol: SetWaitableTimer (0)
+  Symbol: Sleep (0)
+  Symbol: SleepEx (0)
+  Symbol: SwitchToThread (0)
+  Symbol: SystemTimeToFileTime (0)
+  Symbol: TryEnterCriticalSection (0)
+  Symbol: UnlockFile (0)
+  Symbol: UnlockFileEx (0)
+  Symbol: UnmapViewOfFile (0)
+  Symbol: VirtualProtect (0)
+  Symbol: VirtualQuery (0)
+  Symbol: WaitForMultipleObjects (0)
+  Symbol: WaitForSingleObject (0)
+  Symbol: WaitForSingleObjectEx (0)
+  Symbol: WideCharToMultiByte (0)
+  Symbol: WriteConsoleW (0)
+  Symbol: WriteFile (0)
+  Symbol: WriteFileEx (0)
+}
+Import {
+  Name: shlwapi.dll
+  ImportLookupTableRVA: 0x1809408
+  ImportAddressTableRVA: 0x180A030
+  Symbol: AssocQueryStringW (0)
+}
+Import {
+  Name: ntdll.dll
+  ImportLookupTableRVA: 0x1809418
+  ImportAddressTableRVA: 0x180A040
+  Symbol: NtCreateNamedPipeFile (0)
+  Symbol: NtOpenFile (0)
+  Symbol: NtReadFile (0)
+  Symbol: NtWriteFile (0)
+  Symbol: RtlNtStatusToDosError (0)
+}
+Import {
+  Name: user32.dll
+  ImportLookupTableRVA: 0x1809448
+  ImportAddressTableRVA: 0x180A070
+  Symbol: AdjustWindowRectEx (0)
+  Symbol: ChangeDisplaySettingsExW (0)
+  Symbol: ClientToScreen (0)
+  Symbol: ClipCursor (0)
+  Symbol: CloseClipboard (0)
+  Symbol: CloseTouchInputHandle (0)
+  Symbol: CreateIcon (0)
+  Symbol: CreateIconFromResourceEx (0)
+  Symbol: CreateWindowExW (0)
+  Symbol: DefWindowProcW (0)
+  Symbol: DestroyCursor (0)
+  Symbol: DestroyIcon (0)
+  Symbol: DestroyWindow (0)
+  Symbol: DispatchMessageW (0)
+  Symbol: EmptyClipboard (0)
+  Symbol: EnableMenuItem (0)
+  Symbol: EnumDisplayMonitors (0)
+  Symbol: FlashWindowEx (0)
+  Symbol: GetActiveWindow (0)
+  Symbol: GetAsyncKeyState (0)
+  Symbol: GetClassInfoExW (0)
+  Symbol: GetClassNameW (0)
+  Symbol: GetClientRect (0)
+  Symbol: GetClipCursor (0)
+  Symbol: GetClipboardData (0)
+  Symbol: GetCursorPos (0)
+  Symbol: GetDC (0)
+  Symbol: GetForegroundWindow (0)
+  Symbol: GetKeyState (0)
+  Symbol: GetKeyboardLayout (0)
+  Symbol: GetKeyboardState (0)
+  Symbol: GetMenu (0)
+  Symbol: GetMonitorInfoW (0)
+  Symbol: GetRawInputData (0)
+  Symbol: GetSystemMenu (0)
+  Symbol: GetSystemMetrics (0)
+  Symbol: GetTouchInputInfo (0)
+  Symbol: GetWindowLongPtrW (0)
+  Symbol: GetWindowLongW (0)
+  Symbol: GetWindowPlacement (0)
+  Symbol: GetWindowRect (0)
+  Symbol: GetWindowTextLengthW (0)
+  Symbol: GetWindowTextW (0)
+  Symbol: InvalidateRgn (0)
+  Symbol: IsClipboardFormatAvailable (0)
+  Symbol: IsIconic (0)
+  Symbol: IsProcessDPIAware (0)
+  Symbol: LoadCursorW (0)
+  Symbol: MapVirtualKeyExW (0)
+  Symbol: MapVirtualKeyW (0)
+  Symbol: MessageBoxW (0)
+  Symbol: MonitorFromPoint (0)
+  Symbol: MonitorFromRect (0)
+  Symbol: MonitorFromWindow (0)
+  Symbol: MsgWaitForMultipleObjectsEx (0)
+  Symbol: OpenClipboard (0)
+  Symbol: PeekMessageW (0)
+  Symbol: PostMessageW (0)
+  Symbol: RedrawWindow (0)
+  Symbol: RegisterClassExW (0)
+  Symbol: RegisterClipboardFormatW (0)
+  Symbol: RegisterRawInputDevices (0)
+  Symbol: RegisterTouchWindow (0)
+  Symbol: RegisterWindowMessageA (0)
+  Symbol: ReleaseCapture (0)
+  Symbol: ReleaseDC (0)
+  Symbol: ScreenToClient (0)
+  Symbol: SendInput (0)
+  Symbol: SendMessageW (0)
+  Symbol: SetCapture (0)
+  Symbol: SetClipboardData (0)
+  Symbol: SetCursor (0)
+  Symbol: SetCursorPos (0)
+  Symbol: SetForegroundWindow (0)
+  Symbol: SetWindowDisplayAffinity (0)
+  Symbol: SetWindowLongPtrW (0)
+  Symbol: SetWindowLongW (0)
+  Symbol: SetWindowPlacement (0)
+  Symbol: SetWindowPos (0)
+  Symbol: SetWindowTextW (0)
+  Symbol: ShowCursor (0)
+  Symbol: ShowWindow (0)
+  Symbol: SystemParametersInfoA (0)
+  Symbol: ToUnicodeEx (0)
+  Symbol: TrackMouseEvent (0)
+  Symbol: TranslateMessage (0)
+  Symbol: ValidateRect (0)
+}
+Import {
+  Name: gdi32.dll
+  ImportLookupTableRVA: 0x1809708
+  ImportAddressTableRVA: 0x180A330
+  Symbol: ChoosePixelFormat (0)
+  Symbol: CreateRectRgn (0)
+  Symbol: DeleteObject (0)
+  Symbol: DescribePixelFormat (0)
+  Symbol: GetDIBits (0)
+  Symbol: GetDeviceCaps (0)
+  Symbol: GetObjectW (0)
+  Symbol: SetPixelFormat (0)
+  Symbol: SwapBuffers (0)
+}
+Import {
+  Name: advapi32.dll
+  ImportLookupTableRVA: 0x1809758
+  ImportAddressTableRVA: 0x180A380
+  Symbol: ImpersonateAnonymousToken (0)
+  Symbol: RevertToSelf (0)
+}
+Import {
+  Name: ole32.dll
+  ImportLookupTableRVA: 0x1809770
+  ImportAddressTableRVA: 0x180A398
+  Symbol: CoCreateInstance (0)
+  Symbol: CoInitializeEx (0)
+  Symbol: CoUninitialize (0)
+  Symbol: OleInitialize (0)
+  Symbol: RegisterDragDrop (0)
+  Symbol: RevokeDragDrop (0)
+}
+Import {
+  Name: combase.dll
+  ImportLookupTableRVA: 0x18097A8
+  ImportAddressTableRVA: 0x180A3D0
+  Symbol: CoTaskMemFree (0)
+}
+Import {
+  Name: shell32.dll
+  ImportLookupTableRVA: 0x18097B8
+  ImportAddressTableRVA: 0x180A3E0
+  Symbol: DragFinish (0)
+  Symbol: DragQueryFileW (0)
+  Symbol: SHCreateItemFromParsingName (0)
+  Symbol: SHGetKnownFolderPath (0)
+  Symbol: ShellExecuteW (0)
+}
+Import {
+  Name: OPENGL32.dll
+  ImportLookupTableRVA: 0x18097E8
+  ImportAddressTableRVA: 0x180A410
+  Symbol: wglCreateContext (0)
+  Symbol: wglDeleteContext (0)
+  Symbol: wglGetCurrentContext (0)
+  Symbol: wglGetCurrentDC (0)
+  Symbol: wglGetProcAddress (0)
+  Symbol: wglMakeCurrent (0)
+  Symbol: wglShareLists (0)
+}
+Import {
+  Name: api-ms-win-core-synch-l1-2-0.dll
+  ImportLookupTableRVA: 0x1809828
+  ImportAddressTableRVA: 0x180A450
+  Symbol: WaitOnAddress (0)
+  Symbol: WakeByAddressAll (0)
+  Symbol: WakeByAddressSingle (0)
+}
+Import {
+  Name: dwmapi.dll
+  ImportLookupTableRVA: 0x1809848
+  ImportAddressTableRVA: 0x180A470
+  Symbol: DwmEnableBlurBehindWindow (0)
+  Symbol: DwmSetWindowAttribute (0)
+}
+Import {
+  Name: imm32.dll
+  ImportLookupTableRVA: 0x1809860
+  ImportAddressTableRVA: 0x180A488
+  Symbol: ImmAssociateContextEx (0)
+  Symbol: ImmGetCompositionStringW (0)
+  Symbol: ImmGetContext (0)
+  Symbol: ImmReleaseContext (0)
+  Symbol: ImmSetCandidateWindow (0)
+  Symbol: ImmSetCompositionWindow (0)
+}
+Import {
+  Name: uxtheme.dll
+  ImportLookupTableRVA: 0x1809898
+  ImportAddressTableRVA: 0x180A4C0
+  Symbol: SetWindowTheme (0)
+}
+Import {
+  Name: api-ms-win-crt-stdio-l1-1-0.dll
+  ImportLookupTableRVA: 0x18098A8
+  ImportAddressTableRVA: 0x180A4D0
+  Symbol: __acrt_iob_func (0)
+  Symbol: __p__commode (0)
+  Symbol: __p__fmode (0)
+  Symbol: __stdio_common_vfprintf (0)
+  Symbol: fflush (0)
+  Symbol: fputc (0)
+  Symbol: setvbuf (0)
+}
+Import {
+  Name: api-ms-win-crt-runtime-l1-1-0.dll
+  ImportLookupTableRVA: 0x18098E8
+  ImportAddressTableRVA: 0x180A510
+  Symbol: __p___argc (0)
+  Symbol: __p___argv (0)
+  Symbol: _beginthreadex (0)
+  Symbol: _cexit (0)
+  Symbol: _configure_narrow_argv (0)
+  Symbol: _crt_atexit (0)
+  Symbol: _endthreadex (0)
+  Symbol: _errno (0)
+  Symbol: _exit (0)
+  Symbol: _fpreset (0)
+  Symbol: _initialize_narrow_environment (0)
+  Symbol: _initterm (0)
+  Symbol: _initterm_e (0)
+  Symbol: _seh_filter_exe (0)
+  Symbol: _set_app_type (0)
+  Symbol: _set_invalid_parameter_handler (0)
+  Symbol: abort (0)
+  Symbol: exit (0)
+  Symbol: strerror (0)
+}
+Import {
+  Name: api-ms-win-crt-locale-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809988
+  ImportAddressTableRVA: 0x180A5B0
+  Symbol: _configthreadlocale (0)
+  Symbol: localeconv (0)
+}
+Import {
+  Name: api-ms-win-crt-math-l1-1-0.dll
+  ImportLookupTableRVA: 0x18099A0
+  ImportAddressTableRVA: 0x180A5C8
+  Symbol: __setusermatherr (0)
+  Symbol: _hypot (0)
+  Symbol: acosf (0)
+  Symbol: atan2f (0)
+  Symbol: cbrtf (0)
+  Symbol: ceil (0)
+  Symbol: ceilf (0)
+  Symbol: cos (0)
+  Symbol: cosf (0)
+  Symbol: exp2f (0)
+  Symbol: expf (0)
+  Symbol: floor (0)
+  Symbol: floorf (0)
+  Symbol: fmod (0)
+  Symbol: log (0)
+  Symbol: log10 (0)
+  Symbol: log2 (0)
+  Symbol: pow (0)
+  Symbol: powf (0)
+  Symbol: round (0)
+  Symbol: roundf (0)
+  Symbol: sin (0)
+  Symbol: sinf (0)
+  Symbol: trunc (0)
+  Symbol: truncf (0)
+}
+Import {
+  Name: api-ms-win-crt-heap-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809A70
+  ImportAddressTableRVA: 0x180A698
+  Symbol: _set_new_mode (0)
+  Symbol: free (0)
+  Symbol: malloc (0)
+  Symbol: realloc (0)
+}
+Import {
+  Name: api-ms-win-crt-private-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809A98
+  ImportAddressTableRVA: 0x180A6C0
+  Symbol: memchr (0)
+  Symbol: memcmp (0)
+  Symbol: memcpy (0)
+  Symbol: memmove (0)
+  Symbol: strrchr (0)
+}
+Import {
+  Name: api-ms-win-crt-string-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809AC8
+  ImportAddressTableRVA: 0x180A6F0
+  Symbol: memset (0)
+  Symbol: strcmp (0)
+  Symbol: strcspn (0)
+  Symbol: strlen (0)
+  Symbol: strncmp (0)
+  Symbol: strnlen (0)
+  Symbol: strspn (0)
+  Symbol: wcslen (0)
+  Symbol: wcsnlen (0)
+}
+Import {
+  Name: api-ms-win-crt-time-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809B18
+  ImportAddressTableRVA: 0x180A740
+  Symbol: _localtime64 (0)
+}
+Import {
+  Name: api-ms-win-crt-utility-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809B28
+  ImportAddressTableRVA: 0x180A750
+  Symbol: qsort (0)
+}
+Import {
+  Name: api-ms-win-crt-environment-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809B38
+  ImportAddressTableRVA: 0x180A760
+  Symbol: __p__environ (0)
+  Symbol: getenv (0)
+}
+Import {
+  Name: api-ms-win-crt-filesystem-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809B50
+  ImportAddressTableRVA: 0x180A778
+  Symbol: _lock_file (0)
+  Symbol: _unlock_file (0)
+}
+Import {
+  Name: api-ms-win-crt-convert-l1-1-0.dll
+  ImportLookupTableRVA: 0x1809B68
+  ImportAddressTableRVA: 0x180A790
+  Symbol: mbrtowc (0)
+  Symbol: wcrtomb (0)
+}
+Resources [
+  Total Number of Resources: 3
+  Base Table Address: 0x18A9A00
+  
+  Number of String Entries: 0
+  Number of ID Entries: 3
+  Type: ICON (ID 3) [
+    Table Offset: 0x28
+    Number of String Entries: 0
+    Number of ID Entries: 1
+    Name: (ID 1) [
+      Table Offset: 0x70
+      Number of String Entries: 0
+      Number of ID Entries: 1
+      Language: (ID 1033) [
+        Entry Offset: 0xB8
+        Time/Date Stamp: 1970-01-01 00:00:00 (0x0)
+        Major Version: 0
+        Minor Version: 0
+        Characteristics: 0
+        Data [
+          DataRVA: 0x18AD0F0
+          DataSize: 16936
+          Codepage: 0
+          Reserved: 0
+          Data (
+            0000: 28000000 40000000 80000000 01002000  |(...@......... .|
+            0010: 00000000 00400000 00000000 00000000  |.....@..........|
+            0020: 00000000 00000000 00000000 00000000  |................|
+            0030: 00000000 00000000 00000000 00000000  |................|
+            0040: 00000000 00000000 00000000 00000000  |................|
+            0050: 00000000 00000000 00000000 00000000  |................|
+            0060: 00000000 00000000 00000000 00000000  |................|
+            0070: 00000000 00000000 00000000 00000000  |................|
+            0080: 00000000 00000000 00000000 00000000  |................|
+            0090: 00000000 00000000 00000000 00000000  |................|
+            00A0: 00000000 00000000 00000000 00000000  |................|
+            00B0: 00000000 00000000 00000000 00000000  |................|
+            00C0: 00000000 00000000 00000000 00000000  |................|
+            00D0: 00000000 00000000 00000000 00000000  |................|
+            00E0: 00000000 00000000 00000000 00000000  |................|
+            00F0: 00000000 00000000 00000000 00000000  |................|
+            0100: 00000000 00000000 00000000 00000000  |................|
+            0110: 00000000 00000000 00000000 00000000  |................|
+            0120: 00000000 00000000 00000000 00000000  |................|
+            0130: 00000000 00000000 00000000 00000000  |................|
+            0140: 00000000 00000000 00000000 00000000  |................|
+            0150: 00000000 181514FF 181514FF 181514FF  |................|
+            0160: 181514FF 181514FF 181514FF 181514FF  |................|
+            0170: 181514FF 181514FF 181514FF 181514FF  |................|
+            0180: 181514FF 181514FF 181514FF 181514FF  |................|
+            0190: 181514FF 181514FF 181514FF 181514FF  |................|
+            01A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            01B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            01C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            01D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            01E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            01F0: 181514FF 181514FF 181514FF 00000000  |................|
+            0200: 00000000 00000000 00000000 00000000  |................|
+            0210: 00000000 00000000 00000000 00000000  |................|
+            0220: 00000000 00000000 00000000 00000000  |................|
+            0230: 00000000 00000000 00000000 00000000  |................|
+            0240: 00000000 181514FF 181514FF 181514FF  |................|
+            0250: 181514FF 181514FF 181514FF 181514FF  |................|
+            0260: 181514FF 181514FF 181514FF 181514FF  |................|
+            0270: 181514FF 181514FF 181514FF 181514FF  |................|
+            0280: 181514FF 181514FF 181514FF 181514FF  |................|
+            0290: 181514FF 181514FF 181514FF 181514FF  |................|
+            02A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            02B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            02C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            02D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            02E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            02F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0300: 181514FF 181514FF 181514FF 00000000  |................|
+            0310: 00000000 00000000 00000000 00000000  |................|
+            0320: 00000000 00000000 00000000 00000000  |................|
+            0330: 00000000 00000000 00000000 181514FF  |................|
+            0340: 181514FF 181514FF 181514FF 181514FF  |................|
+            0350: 181514FF 181514FF 181514FF 181514FF  |................|
+            0360: 181514FF 181514FF 181514FF 181514FF  |................|
+            0370: 181514FF 181514FF 181514FF 181514FF  |................|
+            0380: 181514FF 181514FF 181514FF 181514FF  |................|
+            0390: 181514FF 181514FF 181514FF 181514FF  |................|
+            03A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            03B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            03C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            03D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            03E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            03F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0400: 181514FF 181514FF 181514FF 181514FF  |................|
+            0410: 181514FF 00000000 00000000 00000000  |................|
+            0420: 00000000 00000000 00000000 00000000  |................|
+            0430: 00000000 00000000 181514FF 181514FF  |................|
+            0440: 181514FF 181514FF 181514FF 181514FF  |................|
+            0450: 181514FF 181514FF 181514FF 181514FF  |................|
+            0460: 181514FF 181514FF 181514FF 181514FF  |................|
+            0470: 181514FF 181514FF 181514FF 181514FF  |................|
+            0480: 181514FF 181514FF 181514FF 181514FF  |................|
+            0490: 181514FF 181514FF 181514FF 181514FF  |................|
+            04A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            04B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            04C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            04D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            04E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            04F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0500: 181514FF 181514FF 181514FF 181514FF  |................|
+            0510: 181514FF 181514FF 00000000 00000000  |................|
+            0520: 00000000 00000000 00000000 00000000  |................|
+            0530: 00000000 181514FF 181514FF 181514FF  |................|
+            0540: 181514FF 181514FF 181514FF 181514FF  |................|
+            0550: 181514FF 181514FF 181514FF 181514FF  |................|
+            0560: 181514FF 181514FF 181514FF 181514FF  |................|
+            0570: 181514FF 181514FF 181514FF 181514FF  |................|
+            0580: 181514FF 181514FF 181514FF 181514FF  |................|
+            0590: 181514FF 181514FF 181514FF 181514FF  |................|
+            05A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            05B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            05C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            05D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            05E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            05F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0600: 181514FF 181514FF 181514FF 181514FF  |................|
+            0610: 181514FF 181514FF 181514FF 00000000  |................|
+            0620: 00000000 00000000 00000000 00000000  |................|
+            0630: 00000000 181514FF 181514FF 181514FF  |................|
+            0640: 181514FF 181514FF 181514FF 181514FF  |................|
+            0650: 181514FF 181514FF 181514FF 181514FF  |................|
+            0660: 181514FF 181514FF 181514FF 181514FF  |................|
+            0670: 181514FF 181514FF 181514FF 181514FF  |................|
+            0680: 181514FF 181514FF 181514FF 181514FF  |................|
+            0690: 181514FF 181514FF 181514FF 181514FF  |................|
+            06A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            06B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            06C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            06D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            06E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            06F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0700: 181514FF 181514FF 181514FF 181514FF  |................|
+            0710: 181514FF 181514FF 181514FF 00000000  |................|
+            0720: 00000000 00000000 00000000 00000000  |................|
+            0730: 181514FF 181514FF 181514FF 181514FF  |................|
+            0740: 181514FF 181514FF 181514FF 181514FF  |................|
+            0750: 181514FF 181514FF 181514FF 181514FF  |................|
+            0760: 181514FF 181514FF 181514FF 181514FF  |................|
+            0770: 181514FF 181514FF 181514FF 181514FF  |................|
+            0780: 181514FF 181514FF 181514FF 181514FF  |................|
+            0790: 181514FF 181514FF 181514FF 181514FF  |................|
+            07A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            07B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            07C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            07D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            07E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            07F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0800: 181514FF 181514FF 181514FF 181514FF  |................|
+            0810: 181514FF 181514FF 181514FF 181514FF  |................|
+            0820: 00000000 00000000 00000000 00000000  |................|
+            0830: 181514FF 181514FF 181514FF 181514FF  |................|
+            0840: 181514FF 181514FF 181514FF 181514FF  |................|
+            0850: 181514FF 181514FF 181514FF 181514FF  |................|
+            0860: 181514FF 181514FF 181514FF 181514FF  |................|
+            0870: 181514FF 181514FF 181514FF 181514FF  |................|
+            0880: 181514FF 181514FF 181514FF 181514FF  |................|
+            0890: 181514FF 181514FF 181514FF 181514FF  |................|
+            08A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            08B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            08C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            08D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            08E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            08F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0900: 181514FF 181514FF 181514FF 181514FF  |................|
+            0910: 181514FF 181514FF 181514FF 181514FF  |................|
+            0920: 00000000 00000000 00000000 00000000  |................|
+            0930: 181514FF 181514FF 181514FF 181514FF  |................|
+            0940: 181514FF 181514FF 181514FF 181514FF  |................|
+            0950: 181514FF 181514FF 181514FF 181514FF  |................|
+            0960: 181514FF 181514FF 181514FF 181514FF  |................|
+            0970: 181514FF 181514FF 181514FF 181514FF  |................|
+            0980: 181514FF 181514FF 181514FF 181514FF  |................|
+            0990: 181514FF 181514FF 181514FF 181514FF  |................|
+            09A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            09B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            09C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            09D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            09E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            09F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A00: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A10: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A20: 00000000 00000000 00000000 00000000  |................|
+            0A30: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A40: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A50: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A60: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A70: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A80: 181514FF 181514FF 181514FF 181514FF  |................|
+            0A90: 181514FF 181514FF 181514FF 181514FF  |................|
+            0AA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0AB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0AC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0AD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0AE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0AF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B00: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B10: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B20: 00000000 00000000 00000000 181514FF  |................|
+            0B30: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B40: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B50: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B60: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B70: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B80: 181514FF 181514FF 181514FF 181514FF  |................|
+            0B90: 181514FF 181514FF 181514FF 181514FF  |................|
+            0BA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0BB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0BC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0BD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0BE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0BF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C00: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C10: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C20: 181514FF 00000000 00000000 181514FF  |................|
+            0C30: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C40: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C50: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C60: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C70: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C80: 181514FF 181514FF 181514FF 181514FF  |................|
+            0C90: 181514FF 181514FF 181514FF 181514FF  |................|
+            0CA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0CB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0CC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0CD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0CE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0CF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D00: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D10: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D20: 181514FF 00000000 00000000 181514FF  |................|
+            0D30: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D40: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D50: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D60: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D70: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D80: 181514FF 181514FF 181514FF 181514FF  |................|
+            0D90: 181514FF 181514FF 181514FF 181514FF  |................|
+            0DA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0DB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0DC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0DD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0DE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0DF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E00: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E10: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E20: 181514FF 00000000 00000000 181514FF  |................|
+            0E30: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E40: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E50: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E60: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E70: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E80: 181514FF 181514FF 181514FF 181514FF  |................|
+            0E90: 181514FF 181514FF 181514FF 181514FF  |................|
+            0EA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0EB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0EC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0ED0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0EE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0EF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F00: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F10: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F20: 181514FF 00000000 00000000 181514FF  |................|
+            0F30: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F40: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F50: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F60: 5E4F48FF 8C746AFF 5E4F48FF 181514FF  |^OH..tj.^OH.....|
+            0F70: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F80: 181514FF 181514FF 181514FF 181514FF  |................|
+            0F90: 181514FF 181514FF 181514FF 181514FF  |................|
+            0FA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0FB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0FC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0FD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            0FE0: 181514FF 181514FF 5E4F48FF 8C746AFF  |........^OH..tj.|
+            0FF0: 5E4F48FF 181514FF 181514FF 181514FF  |^OH.............|
+            1000: 181514FF 181514FF 181514FF 181514FF  |................|
+            1010: 181514FF 181514FF 181514FF 181514FF  |................|
+            1020: 181514FF 00000000 00000000 181514FF  |................|
+            1030: 181514FF 181514FF 181514FF 181514FF  |................|
+            1040: 181514FF 181514FF 181514FF 181514FF  |................|
+            1050: 181514FF 181514FF 181514FF 5E4F48FF  |............^OH.|
+            1060: D9B4A3FF D9B4A3FF D9B4A3FF 5F4F48FF  |............_OH.|
+            1070: 181514FF 181514FF 181514FF 181514FF  |................|
+            1080: 181514FF 181514FF 181514FF 181514FF  |................|
+            1090: 181514FF 181514FF 181514FF 181514FF  |................|
+            10A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            10B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            10C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            10D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            10E0: 181514FF 5F4F48FF D9B4A3FF D9B4A3FF  |...._OH.........|
+            10F0: D9B4A3FF 5E4F48FF 181514FF 181514FF  |....^OH.........|
+            1100: 181514FF 181514FF 181514FF 181514FF  |................|
+            1110: 181514FF 181514FF 181514FF 181514FF  |................|
+            1120: 181514FF 00000000 00000000 181514FF  |................|
+            1130: 181514FF 181514FF 181514FF 181514FF  |................|
+            1140: 181514FF 181514FF 181514FF 181514FF  |................|
+            1150: 181514FF 181514FF 181514FF 8C746AFF  |.............tj.|
+            1160: D9B4A3FF D9B4A3FF D9B4A3FF BB9C8DFF  |................|
+            1170: 181514FF 181514FF 181514FF 181514FF  |................|
+            1180: 181514FF 181514FF 181514FF 181514FF  |................|
+            1190: 181514FF 181514FF 181514FF 181514FF  |................|
+            11A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            11B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            11C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            11D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            11E0: 181514FF BB9C8DFF D9B4A3FF D9B4A3FF  |................|
+            11F0: D9B4A3FF 8C746AFF 181514FF 181514FF  |.....tj.........|
+            1200: 181514FF 181514FF 181514FF 181514FF  |................|
+            1210: 181514FF 181514FF 181514FF 181514FF  |................|
+            1220: 181514FF 00000000 00000000 181514FF  |................|
+            1230: 181514FF 181514FF 181514FF 181514FF  |................|
+            1240: 181514FF 181514FF 181514FF 181514FF  |................|
+            1250: 181514FF 181514FF 181514FF 5E4F48FF  |............^OH.|
+            1260: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1270: 6F5D54FF 181514FF 181514FF 181514FF  |o]T.............|
+            1280: 181514FF 181514FF 181514FF 181514FF  |................|
+            1290: 181514FF 181514FF 181514FF 181514FF  |................|
+            12A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            12B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            12C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            12D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            12E0: 6F5D54FF D9B4A3FF D9B4A3FF D9B4A3FF  |o]T.............|
+            12F0: D9B4A3FF 5E4F48FF 181514FF 181514FF  |....^OH.........|
+            1300: 181514FF 181514FF 181514FF 181514FF  |................|
+            1310: 181514FF 181514FF 181514FF 181514FF  |................|
+            1320: 181514FF 00000000 00000000 181514FF  |................|
+            1330: 181514FF 181514FF 181514FF 181514FF  |................|
+            1340: 181514FF 181514FF 181514FF 181514FF  |................|
+            1350: 181514FF 181514FF 181514FF 181514FF  |................|
+            1360: AB8E81FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1370: CCA999FF 231E1CFF 181514FF 181514FF  |....#...........|
+            1380: 181514FF 181514FF 181514FF 181514FF  |................|
+            1390: 181514FF 181514FF 181514FF 181514FF  |................|
+            13A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            13B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            13C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            13D0: 181514FF 181514FF 181514FF 231E1CFF  |............#...|
+            13E0: CCA999FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            13F0: AB8E81FF 181514FF 181514FF 181514FF  |................|
+            1400: 181514FF 181514FF 181514FF 181514FF  |................|
+            1410: 181514FF 181514FF 181514FF 181514FF  |................|
+            1420: 181514FF 00000000 00000000 181514FF  |................|
+            1430: 181514FF 181514FF 181514FF 181514FF  |................|
+            1440: 181514FF 181514FF 181514FF 181514FF  |................|
+            1450: 181514FF 181514FF 181514FF 181514FF  |................|
+            1460: 4E423CFF D9B4A3FF D9B4A3FF D9B4A3FF  |NB<.............|
+            1470: D9B4A3FF 7F6A61FF 181514FF 181514FF  |.....ja.........|
+            1480: 181514FF 181514FF 181514FF 181514FF  |................|
+            1490: 181514FF 181514FF 181514FF 181514FF  |................|
+            14A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            14B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            14C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            14D0: 181514FF 181514FF 181514FF 7F6A61FF  |.............ja.|
+            14E0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            14F0: 4E423CFF 181514FF 181514FF 181514FF  |NB<.............|
+            1500: 181514FF 181514FF 181514FF 181514FF  |................|
+            1510: 181514FF 181514FF 181514FF 181514FF  |................|
+            1520: 181514FF 00000000 00000000 181514FF  |................|
+            1530: 181514FF 181514FF 181514FF 181514FF  |................|
+            1540: 181514FF 181514FF 181514FF 181514FF  |................|
+            1550: 181514FF 181514FF 181514FF 181514FF  |................|
+            1560: 181514FF 9B8175FF D9B4A3FF D9B4A3FF  |......u.........|
+            1570: D9B4A3FF D9B4A3FF 332B28FF 181514FF  |........3+(.....|
+            1580: 181514FF 181514FF 181514FF 181514FF  |................|
+            1590: 181514FF 181514FF 181514FF 181514FF  |................|
+            15A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            15B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            15C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            15D0: 181514FF 181514FF 332B28FF D9B4A3FF  |........3+(.....|
+            15E0: D9B4A3FF D9B4A3FF D9B4A3FF 9B8175FF  |..............u.|
+            15F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1600: 181514FF 181514FF 181514FF 181514FF  |................|
+            1610: 181514FF 181514FF 181514FF 181514FF  |................|
+            1620: 181514FF 00000000 00000000 181514FF  |................|
+            1630: 181514FF 181514FF 181514FF 181514FF  |................|
+            1640: 181514FF 181514FF 181514FF 181514FF  |................|
+            1650: 181514FF 181514FF 181514FF 181514FF  |................|
+            1660: 181514FF 3E3430FF D9B4A3FF D9B4A3FF  |....>40.........|
+            1670: D9B4A3FF D9B4A3FF 90786DFF 181514FF  |.........xm.....|
+            1680: 181514FF 181514FF 181514FF 181514FF  |................|
+            1690: 181514FF 181514FF 181514FF 181514FF  |................|
+            16A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            16B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            16C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            16D0: 181514FF 181514FF 90786DFF D9B4A3FF  |.........xm.....|
+            16E0: D9B4A3FF D9B4A3FF D9B4A3FF 3E3430FF  |............>40.|
+            16F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1700: 181514FF 181514FF 181514FF 181514FF  |................|
+            1710: 181514FF 181514FF 181514FF 181514FF  |................|
+            1720: 181514FF 00000000 00000000 181514FF  |................|
+            1730: 181514FF 181514FF 181514FF 181514FF  |................|
+            1740: 181514FF 181514FF 181514FF 181514FF  |................|
+            1750: 181514FF 181514FF 181514FF 181514FF  |................|
+            1760: 181514FF 181514FF 8A7369FF D9B4A3FF  |.........si.....|
+            1770: D9B4A3FF D9B4A3FF D9B4A3FF 433934FF  |............C94.|
+            1780: 181514FF 181514FF 181514FF 181514FF  |................|
+            1790: 181514FF 181514FF 181514FF 181514FF  |................|
+            17A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            17B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            17C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            17D0: 181514FF 433934FF D9B4A3FF D9B4A3FF  |....C94.........|
+            17E0: D9B4A3FF D9B4A3FF 8A7369FF 181514FF  |.........si.....|
+            17F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1800: 181514FF 181514FF 181514FF 181514FF  |................|
+            1810: 181514FF 181514FF 181514FF 181514FF  |................|
+            1820: 181514FF 00000000 00000000 181514FF  |................|
+            1830: 181514FF 181514FF 181514FF 181514FF  |................|
+            1840: 181514FF 181514FF 181514FF 181514FF  |................|
+            1850: 181514FF 181514FF 181514FF 181514FF  |................|
+            1860: 181514FF 181514FF 2D2724FF D7B2A1FF  |........-'$.....|
+            1870: D9B4A3FF D9B4A3FF D9B4A3FF A08579FF  |..............y.|
+            1880: 181514FF 181514FF 181514FF 181514FF  |................|
+            1890: 181514FF 181514FF 181514FF 181514FF  |................|
+            18A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            18B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            18C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            18D0: 181514FF A08579FF D9B4A3FF D9B4A3FF  |......y.........|
+            18E0: D9B4A3FF D7B2A1FF 2D2724FF 181514FF  |........-'$.....|
+            18F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1900: 181514FF 181514FF 181514FF 181514FF  |................|
+            1910: 181514FF 181514FF 181514FF 181514FF  |................|
+            1920: 181514FF 00000000 00000000 181514FF  |................|
+            1930: 181514FF 181514FF 181514FF 181514FF  |................|
+            1940: 181514FF 181514FF 181514FF 181514FF  |................|
+            1950: 181514FF 181514FF 181514FF 181514FF  |................|
+            1960: 181514FF 181514FF 181514FF 7A665CFF  |............zf\.|
+            1970: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1980: 544640FF 181514FF 181514FF 181514FF  |TF@.............|
+            1990: 181514FF 181514FF 181514FF 181514FF  |................|
+            19A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            19B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            19C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            19D0: 544640FF D9B4A3FF D9B4A3FF D9B4A3FF  |TF@.............|
+            19E0: D9B4A3FF 7A665CFF 181514FF 181514FF  |....zf\.........|
+            19F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1A00: 181514FF 181514FF 181514FF 181514FF  |................|
+            1A10: 181514FF 181514FF 181514FF 181514FF  |................|
+            1A20: 181514FF 00000000 00000000 181514FF  |................|
+            1A30: 181514FF 181514FF 181514FF 181514FF  |................|
+            1A40: 181514FF 181514FF 181514FF 181514FF  |................|
+            1A50: 181514FF 181514FF 181514FF 181514FF  |................|
+            1A60: 181514FF 181514FF 181514FF 1D1918FF  |................|
+            1A70: C6A595FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1A80: B09385FF 5E4F48FF 8C746AFF 8C746AFF  |....^OH..tj..tj.|
+            1A90: 8C746AFF 8C746AFF 8C746AFF 8C746AFF  |.tj..tj..tj..tj.|
+            1AA0: 8C746AFF 8C746AFF 8C746AFF 8C746AFF  |.tj..tj..tj..tj.|
+            1AB0: 8C746AFF 8C746AFF 8C746AFF 8C746AFF  |.tj..tj..tj..tj.|
+            1AC0: 8C746AFF 8C746AFF 8C746AFF 5E4F48FF  |.tj..tj..tj.^OH.|
+            1AD0: B09385FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1AE0: C6A595FF 1D1918FF 181514FF 181514FF  |................|
+            1AF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B00: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B10: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B20: 181514FF 00000000 00000000 181514FF  |................|
+            1B30: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B40: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B50: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B60: 181514FF 181514FF 181514FF 181514FF  |................|
+            1B70: 695850FF D9B4A3FF D9B4A3FF D9B4A3FF  |iXP.............|
+            1B80: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1B90: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1BA0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1BB0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1BC0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1BD0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1BE0: 695850FF 181514FF 181514FF 181514FF  |iXP.............|
+            1BF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C00: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C10: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C20: 181514FF 00000000 00000000 181514FF  |................|
+            1C30: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C40: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C50: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C60: 181514FF 181514FF 181514FF 181514FF  |................|
+            1C70: 181514FF B69789FF D9B4A3FF D9B4A3FF  |................|
+            1C80: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1C90: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1CA0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1CB0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1CC0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1CD0: D9B4A3FF D9B4A3FF D9B4A3FF B69789FF  |................|
+            1CE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1CF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D00: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D10: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D20: 181514FF 00000000 00000000 181514FF  |................|
+            1D30: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D40: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D50: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D60: 181514FF 181514FF 181514FF 181514FF  |................|
+            1D70: 181514FF 594B44FF D9B4A3FF D9B4A3FF  |....YKD.........|
+            1D80: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1D90: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1DA0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1DB0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1DC0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            1DD0: D9B4A3FF D9B4A3FF D9B4A3FF 594B44FF  |............YKD.|
+            1DE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1DF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E00: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E10: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E20: 181514FF 00000000 00000000 181514FF  |................|
+            1E30: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E40: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E50: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E60: 181514FF 181514FF 181514FF 181514FF  |................|
+            1E70: 181514FF 181514FF A68A7DFF D9B4A3FF  |..........}.....|
+            1E80: D9B4A3FF D9B4A3FF D1AE9DFF 8C746AFF  |.............tj.|
+            1E90: 8C746AFF 8C746AFF 8C746AFF 8C746AFF  |.tj..tj..tj..tj.|
+            1EA0: 8C746AFF 8C746AFF 8C746AFF 8C746AFF  |.tj..tj..tj..tj.|
+            1EB0: 8C746AFF 8C746AFF 8C746AFF 8C746AFF  |.tj..tj..tj..tj.|
+            1EC0: 8C746AFF 8C746AFF D1AE9DFF D9B4A3FF  |.tj..tj.........|
+            1ED0: D9B4A3FF D9B4A3FF A68A7DFF 181514FF  |..........}.....|
+            1EE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1EF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F00: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F10: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F20: 181514FF 00000000 00000000 181514FF  |................|
+            1F30: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F40: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F50: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F60: 181514FF 181514FF 181514FF 181514FF  |................|
+            1F70: 181514FF 181514FF 493D38FF D9B4A3FF  |........I=8.....|
+            1F80: D9B4A3FF D9B4A3FF D9B4A3FF 856F65FF  |.............oe.|
+            1F90: 181514FF 181514FF 181514FF 181514FF  |................|
+            1FA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1FB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1FC0: 181514FF 856F65FF D9B4A3FF D9B4A3FF  |.....oe.........|
+            1FD0: D9B4A3FF D9B4A3FF 493D38FF 181514FF  |........I=8.....|
+            1FE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            1FF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2000: 181514FF 181514FF 181514FF 181514FF  |................|
+            2010: 181514FF 181514FF 181514FF 181514FF  |................|
+            2020: 181514FF 00000000 00000000 181514FF  |................|
+            2030: 181514FF 181514FF 181514FF 181514FF  |................|
+            2040: 181514FF 181514FF 181514FF 181514FF  |................|
+            2050: 181514FF 181514FF 181514FF 181514FF  |................|
+            2060: 181514FF 181514FF 181514FF 181514FF  |................|
+            2070: 181514FF 181514FF 181514FF 957C71FF  |.............|q.|
+            2080: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            2090: 38302CFF 181514FF 181514FF 181514FF  |80,.............|
+            20A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            20B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            20C0: 38302CFF D9B4A3FF D9B4A3FF D9B4A3FF  |80,.............|
+            20D0: D9B4A3FF 957C71FF 181514FF 181514FF  |.....|q.........|
+            20E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            20F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2100: 181514FF 181514FF 181514FF 181514FF  |................|
+            2110: 181514FF 181514FF 181514FF 181514FF  |................|
+            2120: 181514FF 00000000 00000000 181514FF  |................|
+            2130: 181514FF 181514FF 181514FF 181514FF  |................|
+            2140: 181514FF 181514FF 181514FF 181514FF  |................|
+            2150: 181514FF 181514FF 181514FF 181514FF  |................|
+            2160: 181514FF 181514FF 181514FF 181514FF  |................|
+            2170: 181514FF 181514FF 181514FF 38302CFF  |............80,.|
+            2180: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            2190: 957C71FF 181514FF 181514FF 181514FF  |.|q.............|
+            21A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            21B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            21C0: 957C71FF D9B4A3FF D9B4A3FF D9B4A3FF  |.|q.............|
+            21D0: D9B4A3FF 38302CFF 181514FF 181514FF  |....80,.........|
+            21E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            21F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2200: 181514FF 181514FF 181514FF 181514FF  |................|
+            2210: 181514FF 181514FF 181514FF 181514FF  |................|
+            2220: 181514FF 00000000 00000000 181514FF  |................|
+            2230: 181514FF 181514FF 181514FF 181514FF  |................|
+            2240: 181514FF 181514FF 181514FF 181514FF  |................|
+            2250: 181514FF 181514FF 181514FF 181514FF  |................|
+            2260: 181514FF 181514FF 181514FF 181514FF  |................|
+            2270: 181514FF 181514FF 181514FF 181514FF  |................|
+            2280: 856F65FF D9B4A3FF D9B4A3FF D9B4A3FF  |.oe.............|
+            2290: D9B4A3FF 493D38FF 181514FF 181514FF  |....I=8.........|
+            22A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            22B0: 181514FF 181514FF 181514FF 493D38FF  |............I=8.|
+            22C0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            22D0: 856F65FF 181514FF 181514FF 181514FF  |.oe.............|
+            22E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            22F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2300: 181514FF 181514FF 181514FF 181514FF  |................|
+            2310: 181514FF 181514FF 181514FF 181514FF  |................|
+            2320: 181514FF 00000000 00000000 181514FF  |................|
+            2330: 181514FF 181514FF 181514FF 181514FF  |................|
+            2340: 181514FF 181514FF 181514FF 181514FF  |................|
+            2350: 181514FF 181514FF 181514FF 181514FF  |................|
+            2360: 181514FF 181514FF 181514FF 181514FF  |................|
+            2370: 181514FF 181514FF 181514FF 181514FF  |................|
+            2380: 282220FF D1AE9DFF D9B4A3FF D9B4A3FF  |(" .............|
+            2390: D9B4A3FF A68A7DFF 181514FF 181514FF  |......}.........|
+            23A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            23B0: 181514FF 181514FF 181514FF A68A7DFF  |..............}.|
+            23C0: D9B4A3FF D9B4A3FF D9B4A3FF D1AE9DFF  |................|
+            23D0: 282220FF 181514FF 181514FF 181514FF  |(" .............|
+            23E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            23F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2400: 181514FF 181514FF 181514FF 181514FF  |................|
+            2410: 181514FF 181514FF 181514FF 181514FF  |................|
+            2420: 181514FF 00000000 00000000 181514FF  |................|
+            2430: 181514FF 181514FF 181514FF 181514FF  |................|
+            2440: 181514FF 181514FF 181514FF 181514FF  |................|
+            2450: 181514FF 181514FF 181514FF 181514FF  |................|
+            2460: 181514FF 181514FF 181514FF 181514FF  |................|
+            2470: 181514FF 181514FF 181514FF 181514FF  |................|
+            2480: 181514FF 746158FF D9B4A3FF D9B4A3FF  |....taX.........|
+            2490: D9B4A3FF D9B4A3FF 594B44FF 181514FF  |........YKD.....|
+            24A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            24B0: 181514FF 181514FF 594B44FF D9B4A3FF  |........YKD.....|
+            24C0: D9B4A3FF D9B4A3FF D9B4A3FF 746158FF  |............taX.|
+            24D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            24E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            24F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2500: 181514FF 181514FF 181514FF 181514FF  |................|
+            2510: 181514FF 181514FF 181514FF 181514FF  |................|
+            2520: 181514FF 00000000 00000000 181514FF  |................|
+            2530: 181514FF 181514FF 181514FF 181514FF  |................|
+            2540: 181514FF 181514FF 181514FF 181514FF  |................|
+            2550: 181514FF 181514FF 181514FF 181514FF  |................|
+            2560: 181514FF 181514FF 181514FF 181514FF  |................|
+            2570: 181514FF 181514FF 181514FF 181514FF  |................|
+            2580: 181514FF 181514FF C1A091FF D9B4A3FF  |................|
+            2590: D9B4A3FF D9B4A3FF B69789FF 181514FF  |................|
+            25A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            25B0: 181514FF 181514FF B69789FF D9B4A3FF  |................|
+            25C0: D9B4A3FF D9B4A3FF C1A091FF 181514FF  |................|
+            25D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            25E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            25F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2600: 181514FF 181514FF 181514FF 181514FF  |................|
+            2610: 181514FF 181514FF 181514FF 181514FF  |................|
+            2620: 181514FF 00000000 00000000 181514FF  |................|
+            2630: 181514FF 181514FF 181514FF 181514FF  |................|
+            2640: 181514FF 181514FF 181514FF 181514FF  |................|
+            2650: 181514FF 181514FF 181514FF 181514FF  |................|
+            2660: 181514FF 181514FF 181514FF 181514FF  |................|
+            2670: 181514FF 181514FF 181514FF 181514FF  |................|
+            2680: 181514FF 181514FF 64544CFF D9B4A3FF  |........dTL.....|
+            2690: D9B4A3FF D9B4A3FF D9B4A3FF 695850FF  |............iXP.|
+            26A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            26B0: 181514FF 695850FF D9B4A3FF D9B4A3FF  |....iXP.........|
+            26C0: D9B4A3FF D9B4A3FF 64544CFF 181514FF  |........dTL.....|
+            26D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            26E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            26F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2700: 181514FF 181514FF 181514FF 181514FF  |................|
+            2710: 181514FF 181514FF 181514FF 181514FF  |................|
+            2720: 181514FF 00000000 00000000 181514FF  |................|
+            2730: 181514FF 181514FF 181514FF 181514FF  |................|
+            2740: 181514FF 181514FF 181514FF 181514FF  |................|
+            2750: 181514FF 181514FF 181514FF 181514FF  |................|
+            2760: 181514FF 181514FF 181514FF 181514FF  |................|
+            2770: 181514FF 181514FF 181514FF 181514FF  |................|
+            2780: 181514FF 181514FF 181514FF B09385FF  |................|
+            2790: D9B4A3FF D9B4A3FF D9B4A3FF C6A595FF  |................|
+            27A0: 1D1918FF 181514FF 181514FF 181514FF  |................|
+            27B0: 1D1918FF C6A595FF D9B4A3FF D9B4A3FF  |................|
+            27C0: D9B4A3FF B09385FF 181514FF 181514FF  |................|
+            27D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            27E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            27F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2800: 181514FF 181514FF 181514FF 181514FF  |................|
+            2810: 181514FF 181514FF 181514FF 181514FF  |................|
+            2820: 181514FF 00000000 00000000 181514FF  |................|
+            2830: 181514FF 181514FF 181514FF 181514FF  |................|
+            2840: 181514FF 181514FF 181514FF 181514FF  |................|
+            2850: 181514FF 181514FF 181514FF 181514FF  |................|
+            2860: 181514FF 181514FF 181514FF 181514FF  |................|
+            2870: 181514FF 181514FF 181514FF 181514FF  |................|
+            2880: 181514FF 181514FF 181514FF 544640FF  |............TF@.|
+            2890: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            28A0: 7A665CFF 181514FF 181514FF 181514FF  |zf\.............|
+            28B0: 7A665CFF D9B4A3FF D9B4A3FF D9B4A3FF  |zf\.............|
+            28C0: D9B4A3FF 544640FF 181514FF 181514FF  |....TF@.........|
+            28D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            28E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            28F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2900: 181514FF 181514FF 181514FF 181514FF  |................|
+            2910: 181514FF 181514FF 181514FF 181514FF  |................|
+            2920: 181514FF 00000000 00000000 181514FF  |................|
+            2930: 181514FF 181514FF 181514FF 181514FF  |................|
+            2940: 181514FF 181514FF 181514FF 181514FF  |................|
+            2950: 181514FF 181514FF 181514FF 181514FF  |................|
+            2960: 181514FF 181514FF 181514FF 181514FF  |................|
+            2970: 181514FF 181514FF 181514FF 181514FF  |................|
+            2980: 181514FF 181514FF 181514FF 181514FF  |................|
+            2990: A08579FF D9B4A3FF D9B4A3FF D9B4A3FF  |..y.............|
+            29A0: D7B2A1FF 2D2724FF 181514FF 2D2724FF  |....-'$.....-'$.|
+            29B0: D7B2A1FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            29C0: A08579FF 181514FF 181514FF 181514FF  |..y.............|
+            29D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            29E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            29F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A00: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A10: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A20: 181514FF 00000000 00000000 181514FF  |................|
+            2A30: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A40: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A50: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A60: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A70: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A80: 181514FF 181514FF 181514FF 181514FF  |................|
+            2A90: 433934FF D9B4A3FF D9B4A3FF D9B4A3FF  |C94.............|
+            2AA0: D9B4A3FF 8A7369FF 181514FF 8A7369FF  |.....si......si.|
+            2AB0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            2AC0: 433934FF 181514FF 181514FF 181514FF  |C94.............|
+            2AD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2AE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2AF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B00: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B10: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B20: 181514FF 00000000 00000000 181514FF  |................|
+            2B30: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B40: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B50: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B60: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B70: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B80: 181514FF 181514FF 181514FF 181514FF  |................|
+            2B90: 181514FF 90786DFF D9B4A3FF D9B4A3FF  |.....xm.........|
+            2BA0: D9B4A3FF D9B4A3FF 3E3430FF D9B4A3FF  |........>40.....|
+            2BB0: D9B4A3FF D9B4A3FF D9B4A3FF 90786DFF  |.............xm.|
+            2BC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2BD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2BE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2BF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C00: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C10: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C20: 181514FF 00000000 00000000 181514FF  |................|
+            2C30: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C40: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C50: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C60: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C70: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C80: 181514FF 181514FF 181514FF 181514FF  |................|
+            2C90: 181514FF 332B28FF D9B4A3FF D9B4A3FF  |....3+(.........|
+            2CA0: D9B4A3FF D9B4A3FF 9B8175FF D9B4A3FF  |..........u.....|
+            2CB0: D9B4A3FF D9B4A3FF D9B4A3FF 332B28FF  |............3+(.|
+            2CC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2CD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2CE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2CF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D00: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D10: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D20: 181514FF 00000000 00000000 181514FF  |................|
+            2D30: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D40: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D50: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D60: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D70: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D80: 181514FF 181514FF 181514FF 181514FF  |................|
+            2D90: 181514FF 181514FF 7F6A61FF D9B4A3FF  |.........ja.....|
+            2DA0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            2DB0: D9B4A3FF D9B4A3FF 7F6A61FF 181514FF  |.........ja.....|
+            2DC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2DD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2DE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2DF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E00: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E10: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E20: 181514FF 00000000 00000000 181514FF  |................|
+            2E30: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E40: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E50: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E60: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E70: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E80: 181514FF 181514FF 181514FF 181514FF  |................|
+            2E90: 181514FF 181514FF 231E1CFF CCA999FF  |........#.......|
+            2EA0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            2EB0: D9B4A3FF CCA999FF 231E1CFF 181514FF  |........#.......|
+            2EC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2ED0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2EE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2EF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F00: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F10: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F20: 181514FF 00000000 00000000 181514FF  |................|
+            2F30: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F40: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F50: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F60: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F70: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F80: 181514FF 181514FF 181514FF 181514FF  |................|
+            2F90: 181514FF 181514FF 181514FF 6F5D54FF  |............o]T.|
+            2FA0: D9B4A3FF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            2FB0: D9B4A3FF 6F5D54FF 181514FF 181514FF  |....o]T.........|
+            2FC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2FD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2FE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            2FF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3000: 181514FF 181514FF 181514FF 181514FF  |................|
+            3010: 181514FF 181514FF 181514FF 181514FF  |................|
+            3020: 181514FF 00000000 00000000 181514FF  |................|
+            3030: 181514FF 181514FF 181514FF 181514FF  |................|
+            3040: 181514FF 181514FF 181514FF 181514FF  |................|
+            3050: 181514FF 181514FF 181514FF 181514FF  |................|
+            3060: 181514FF 181514FF 181514FF 181514FF  |................|
+            3070: 181514FF 181514FF 181514FF 181514FF  |................|
+            3080: 181514FF 181514FF 181514FF 181514FF  |................|
+            3090: 181514FF 181514FF 181514FF 181514FF  |................|
+            30A0: BB9C8DFF D9B4A3FF D9B4A3FF D9B4A3FF  |................|
+            30B0: BB9C8DFF 181514FF 181514FF 181514FF  |................|
+            30C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            30D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            30E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            30F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3100: 181514FF 181514FF 181514FF 181514FF  |................|
+            3110: 181514FF 181514FF 181514FF 181514FF  |................|
+            3120: 181514FF 00000000 00000000 181514FF  |................|
+            3130: 181514FF 181514FF 181514FF 181514FF  |................|
+            3140: 181514FF 181514FF 181514FF 181514FF  |................|
+            3150: 181514FF 181514FF 181514FF 181514FF  |................|
+            3160: 181514FF 181514FF 181514FF 181514FF  |................|
+            3170: 181514FF 181514FF 181514FF 181514FF  |................|
+            3180: 181514FF 181514FF 181514FF 181514FF  |................|
+            3190: 181514FF 181514FF 181514FF 181514FF  |................|
+            31A0: 5F4F48FF D9B4A3FF D9B4A3FF D9B4A3FF  |_OH.............|
+            31B0: 5F4F48FF 181514FF 181514FF 181514FF  |_OH.............|
+            31C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            31D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            31E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            31F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3200: 181514FF 181514FF 181514FF 181514FF  |................|
+            3210: 181514FF 181514FF 181514FF 181514FF  |................|
+            3220: 181514FF 00000000 00000000 181514FF  |................|
+            3230: 181514FF 181514FF 181514FF 181514FF  |................|
+            3240: 181514FF 181514FF 181514FF 181514FF  |................|
+            3250: 181514FF 181514FF 181514FF 181514FF  |................|
+            3260: 181514FF 181514FF 181514FF 181514FF  |................|
+            3270: 181514FF 181514FF 181514FF 181514FF  |................|
+            3280: 181514FF 181514FF 181514FF 181514FF  |................|
+            3290: 181514FF 181514FF 181514FF 181514FF  |................|
+            32A0: 181514FF 5E4F48FF 8C746AFF 5E4F48FF  |....^OH..tj.^OH.|
+            32B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            32C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            32D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            32E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            32F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3300: 181514FF 181514FF 181514FF 181514FF  |................|
+            3310: 181514FF 181514FF 181514FF 181514FF  |................|
+            3320: 181514FF 00000000 00000000 181514FF  |................|
+            3330: 181514FF 181514FF 181514FF 181514FF  |................|
+            3340: 181514FF 181514FF 181514FF 181514FF  |................|
+            3350: 181514FF 181514FF 181514FF 181514FF  |................|
+            3360: 181514FF 181514FF 181514FF 181514FF  |................|
+            3370: 181514FF 181514FF 181514FF 181514FF  |................|
+            3380: 181514FF 181514FF 181514FF 181514FF  |................|
+            3390: 181514FF 181514FF 181514FF 181514FF  |................|
+            33A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            33B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            33C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            33D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            33E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            33F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3400: 181514FF 181514FF 181514FF 181514FF  |................|
+            3410: 181514FF 181514FF 181514FF 181514FF  |................|
+            3420: 181514FF 00000000 00000000 181514FF  |................|
+            3430: 181514FF 181514FF 181514FF 181514FF  |................|
+            3440: 181514FF 181514FF 181514FF 181514FF  |................|
+            3450: 181514FF 181514FF 181514FF 181514FF  |................|
+            3460: 181514FF 181514FF 181514FF 181514FF  |................|
+            3470: 181514FF 181514FF 181514FF 181514FF  |................|
+            3480: 181514FF 181514FF 181514FF 181514FF  |................|
+            3490: 181514FF 181514FF 181514FF 181514FF  |................|
+            34A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            34B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            34C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            34D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            34E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            34F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3500: 181514FF 181514FF 181514FF 181514FF  |................|
+            3510: 181514FF 181514FF 181514FF 181514FF  |................|
+            3520: 181514FF 00000000 00000000 00000000  |................|
+            3530: 181514FF 181514FF 181514FF 181514FF  |................|
+            3540: 181514FF 181514FF 181514FF 181514FF  |................|
+            3550: 181514FF 181514FF 181514FF 181514FF  |................|
+            3560: 181514FF 181514FF 181514FF 181514FF  |................|
+            3570: 181514FF 181514FF 181514FF 181514FF  |................|
+            3580: 181514FF 181514FF 181514FF 181514FF  |................|
+            3590: 181514FF 181514FF 181514FF 181514FF  |................|
+            35A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            35B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            35C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            35D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            35E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            35F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3600: 181514FF 181514FF 181514FF 181514FF  |................|
+            3610: 181514FF 181514FF 181514FF 181514FF  |................|
+            3620: 00000000 00000000 00000000 00000000  |................|
+            3630: 181514FF 181514FF 181514FF 181514FF  |................|
+            3640: 181514FF 181514FF 181514FF 181514FF  |................|
+            3650: 181514FF 181514FF 181514FF 181514FF  |................|
+            3660: 181514FF 181514FF 181514FF 181514FF  |................|
+            3670: 181514FF 181514FF 181514FF 181514FF  |................|
+            3680: 181514FF 181514FF 181514FF 181514FF  |................|
+            3690: 181514FF 181514FF 181514FF 181514FF  |................|
+            36A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            36B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            36C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            36D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            36E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            36F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3700: 181514FF 181514FF 181514FF 181514FF  |................|
+            3710: 181514FF 181514FF 181514FF 181514FF  |................|
+            3720: 00000000 00000000 00000000 00000000  |................|
+            3730: 181514FF 181514FF 181514FF 181514FF  |................|
+            3740: 181514FF 181514FF 181514FF 181514FF  |................|
+            3750: 181514FF 181514FF 181514FF 181514FF  |................|
+            3760: 181514FF 181514FF 181514FF 181514FF  |................|
+            3770: 181514FF 181514FF 181514FF 181514FF  |................|
+            3780: 181514FF 181514FF 181514FF 181514FF  |................|
+            3790: 181514FF 181514FF 181514FF 181514FF  |................|
+            37A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            37B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            37C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            37D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            37E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            37F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3800: 181514FF 181514FF 181514FF 181514FF  |................|
+            3810: 181514FF 181514FF 181514FF 181514FF  |................|
+            3820: 00000000 00000000 00000000 00000000  |................|
+            3830: 181514FF 181514FF 181514FF 181514FF  |................|
+            3840: 181514FF 181514FF 181514FF 181514FF  |................|
+            3850: 181514FF 181514FF 181514FF 181514FF  |................|
+            3860: 181514FF 181514FF 181514FF 181514FF  |................|
+            3870: 181514FF 181514FF 181514FF 181514FF  |................|
+            3880: 181514FF 181514FF 181514FF 181514FF  |................|
+            3890: 181514FF 181514FF 181514FF 181514FF  |................|
+            38A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            38B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            38C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            38D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            38E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            38F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3900: 181514FF 181514FF 181514FF 181514FF  |................|
+            3910: 181514FF 181514FF 181514FF 181514FF  |................|
+            3920: 00000000 00000000 00000000 00000000  |................|
+            3930: 00000000 181514FF 181514FF 181514FF  |................|
+            3940: 181514FF 181514FF 181514FF 181514FF  |................|
+            3950: 181514FF 181514FF 181514FF 181514FF  |................|
+            3960: 181514FF 181514FF 181514FF 181514FF  |................|
+            3970: 181514FF 181514FF 181514FF 181514FF  |................|
+            3980: 181514FF 181514FF 181514FF 181514FF  |................|
+            3990: 181514FF 181514FF 181514FF 181514FF  |................|
+            39A0: 181514FF 181514FF 181514FF 181514FF  |................|
+            39B0: 181514FF 181514FF 181514FF 181514FF  |................|
+            39C0: 181514FF 181514FF 181514FF 181514FF  |................|
+            39D0: 181514FF 181514FF 181514FF 181514FF  |................|
+            39E0: 181514FF 181514FF 181514FF 181514FF  |................|
+            39F0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A00: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A10: 181514FF 181514FF 181514FF 00000000  |................|
+            3A20: 00000000 00000000 00000000 00000000  |................|
+            3A30: 00000000 181514FF 181514FF 181514FF  |................|
+            3A40: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A50: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A60: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A70: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A80: 181514FF 181514FF 181514FF 181514FF  |................|
+            3A90: 181514FF 181514FF 181514FF 181514FF  |................|
+            3AA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3AB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3AC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3AD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3AE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3AF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B00: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B10: 181514FF 181514FF 181514FF 00000000  |................|
+            3B20: 00000000 00000000 00000000 00000000  |................|
+            3B30: 00000000 00000000 181514FF 181514FF  |................|
+            3B40: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B50: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B60: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B70: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B80: 181514FF 181514FF 181514FF 181514FF  |................|
+            3B90: 181514FF 181514FF 181514FF 181514FF  |................|
+            3BA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3BB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3BC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3BD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3BE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3BF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C00: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C10: 181514FF 181514FF 00000000 00000000  |................|
+            3C20: 00000000 00000000 00000000 00000000  |................|
+            3C30: 00000000 00000000 00000000 181514FF  |................|
+            3C40: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C50: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C60: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C70: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C80: 181514FF 181514FF 181514FF 181514FF  |................|
+            3C90: 181514FF 181514FF 181514FF 181514FF  |................|
+            3CA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3CB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3CC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3CD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3CE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3CF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3D00: 181514FF 181514FF 181514FF 181514FF  |................|
+            3D10: 181514FF 00000000 00000000 00000000  |................|
+            3D20: 00000000 00000000 00000000 00000000  |................|
+            3D30: 00000000 00000000 00000000 00000000  |................|
+            3D40: 00000000 181514FF 181514FF 181514FF  |................|
+            3D50: 181514FF 181514FF 181514FF 181514FF  |................|
+            3D60: 181514FF 181514FF 181514FF 181514FF  |................|
+            3D70: 181514FF 181514FF 181514FF 181514FF  |................|
+            3D80: 181514FF 181514FF 181514FF 181514FF  |................|
+            3D90: 181514FF 181514FF 181514FF 181514FF  |................|
+            3DA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3DB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3DC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3DD0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3DE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3DF0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3E00: 181514FF 181514FF 181514FF 00000000  |................|
+            3E10: 00000000 00000000 00000000 00000000  |................|
+            3E20: 00000000 00000000 00000000 00000000  |................|
+            3E30: 00000000 00000000 00000000 00000000  |................|
+            3E40: 00000000 00000000 00000000 00000000  |................|
+            3E50: 00000000 181514FF 181514FF 181514FF  |................|
+            3E60: 181514FF 181514FF 181514FF 181514FF  |................|
+            3E70: 181514FF 181514FF 181514FF 181514FF  |................|
+            3E80: 181514FF 181514FF 181514FF 181514FF  |................|
+            3E90: 181514FF 181514FF 181514FF 181514FF  |................|
+            3EA0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3EB0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3EC0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3ED0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3EE0: 181514FF 181514FF 181514FF 181514FF  |................|
+            3EF0: 181514FF 181514FF 181514FF 00000000  |................|
+            3F00: 00000000 00000000 00000000 00000000  |................|
+            3F10: 00000000 00000000 00000000 00000000  |................|
+            3F20: 00000000 00000000 00000000 00000000  |................|
+            3F30: 00000000 00000000 00000000 00000000  |................|
+            3F40: 00000000 00000000 00000000 00000000  |................|
+            3F50: 00000000 00000000 00000000 00000000  |................|
+            3F60: 00000000 00000000 00000000 00000000  |................|
+            3F70: 00000000 00000000 00000000 00000000  |................|
+            3F80: 00000000 00000000 00000000 00000000  |................|
+            3F90: 00000000 00000000 00000000 00000000  |................|
+            3FA0: 00000000 00000000 00000000 00000000  |................|
+            3FB0: 00000000 00000000 00000000 00000000  |................|
+            3FC0: 00000000 00000000 00000000 00000000  |................|
+            3FD0: 00000000 00000000 00000000 00000000  |................|
+            3FE0: 00000000 00000000 00000000 00000000  |................|
+            3FF0: 00000000 00000000 00000000 00000000  |................|
+            4000: 00000000 00000000 00000000 00000000  |................|
+            4010: 00000000 00000000 00000000 00000000  |................|
+            4020: 00000000 00000000 FFFFFFFF FFFFFFFF  |................|
+            4030: FFE00000 000007FF FE000000 0000007F  |................|
+            4040: F8000000 0000001F F0000000 0000000F  |................|
+            4050: E0000000 00000007 E0000000 00000007  |................|
+            4060: C0000000 00000003 C0000000 00000003  |................|
+            4070: C0000000 00000003 C0000000 00000003  |................|
+            4080: 80000000 00000001 80000000 00000001  |................|
+            4090: 80000000 00000001 80000000 00000001  |................|
+            40A0: 80000000 00000001 80000000 00000001  |................|
+            40B0: 80000000 00000001 80000000 00000001  |................|
+            40C0: 80000000 00000001 80000000 00000001  |................|
+            40D0: 80000000 00000001 80000000 00000001  |................|
+            40E0: 80000000 00000001 80000000 00000001  |................|
+            40F0: 80000000 00000001 80000000 00000001  |................|
+            4100: 80000000 00000001 80000000 00000001  |................|
+            4110: 80000000 00000001 80000000 00000001  |................|
+            4120: 80000000 00000001 80000000 00000001  |................|
+            4130: 80000000 00000001 80000000 00000001  |................|
+            4140: 80000000 00000001 80000000 00000001  |................|
+            4150: 80000000 00000001 80000000 00000001  |................|
+            4160: 80000000 00000001 80000000 00000001  |................|
+            4170: 80000000 00000001 80000000 00000001  |................|
+            4180: 80000000 00000001 80000000 00000001  |................|
+            4190: 80000000 00000001 80000000 00000001  |................|
+            41A0: 80000000 00000001 80000000 00000001  |................|
+            41B0: 80000000 00000001 80000000 00000001  |................|
+            41C0: 80000000 00000001 80000000 00000001  |................|
+            41D0: C0000000 00000003 C0000000 00000003  |................|
+            41E0: C0000000 00000003 C0000000 00000003  |................|
+            41F0: E0000000 00000007 E0000000 00000007  |................|
+            4200: F0000000 0000000F F8000000 0000001F  |................|
+            4210: FE000000 0000007F FFE00000 000007FF  |................|
+            4220: FFFFFFFF FFFFFFFF                    |........|
+          )
+        ]
+      ]
+    ]
+  ]
+  Type: GROUP_ICON (ID 14) [
+    Table Offset: 0x40
+    Number of String Entries: 0
+    Number of ID Entries: 1
+    Name: (ID 1) [
+      Table Offset: 0x88
+      Number of String Entries: 0
+      Number of ID Entries: 1
+      Language: (ID 1033) [
+        Entry Offset: 0xC8
+        Time/Date Stamp: 1970-01-01 00:00:00 (0x0)
+        Major Version: 0
+        Minor Version: 0
+        Characteristics: 0
+        Data [
+          DataRVA: 0x18B1318
+          DataSize: 20
+          Codepage: 0
+          Reserved: 0
+          Data (
+            0000: 00000100 01004040 00000100 20002842  |......@@.... .(B|
+            0010: 00000100                             |....|
+          )
+        ]
+      ]
+    ]
+  ]
+  Type: VERSIONINFO (ID 16) [
+    Table Offset: 0x58
+    Number of String Entries: 0
+    Number of ID Entries: 1
+    Name: (ID 1) [
+      Table Offset: 0xA0
+      Number of String Entries: 0
+      Number of ID Entries: 1
+      Language: (ID 1033) [
+        Entry Offset: 0xD8
+        Time/Date Stamp: 1970-01-01 00:00:00 (0x0)
+        Major Version: 0
+        Minor Version: 0
+        Characteristics: 0
+        Data [
+          DataRVA: 0x18B1330
+          DataSize: 488
+          Codepage: 0
+          Reserved: 0
+          Data (
+            0000: E8013400 00005600 53005F00 56004500  |..4...V.S._.V.E.|
+            0010: 52005300 49004F00 4E005F00 49004E00  |R.S.I.O.N._.I.N.|
+            0020: 46004F00 00000000 BD04EFFE 00000100  |F.O.............|
+            0030: 0A000000 00000000 0A000000 00000000  |................|
+            0040: 00000000 00000000 04000400 01000000  |................|
+            0050: 00000000 00000000 00000000 46010000  |............F...|
+            0060: 01005300 74007200 69006E00 67004600  |..S.t.r.i.n.g.F.|
+            0070: 69006C00 65004900 6E006600 6F000000  |i.l.e.I.n.f.o...|
+            0080: 22010000 01003000 34003000 39003000  |".....0.4.0.9.0.|
+            0090: 34006200 30000000 58001800 01004600  |4.b.0...X.....F.|
+            00A0: 69006C00 65004400 65007300 63007200  |i.l.e.D.e.s.c.r.|
+            00B0: 69007000 74006900 6F006E00 00000000  |i.p.t.i.o.n.....|
+            00C0: 49006E00 76006500 73007400 6D006500  |I.n.v.e.s.t.m.e.|
+            00D0: 6E007400 20004100 74006C00 61007300  |n.t. .A.t.l.a.s.|
+            00E0: 20005300 74007500 64006900 6F000000  | .S.t.u.d.i.o...|
+            00F0: 50001800 01005000 72006F00 64007500  |P.....P.r.o.d.u.|
+            0100: 63007400 4E006100 6D006500 00000000  |c.t.N.a.m.e.....|
+            0110: 49006E00 76006500 73007400 6D006500  |I.n.v.e.s.t.m.e.|
+            0120: 6E007400 20004100 74006C00 61007300  |n.t. .A.t.l.a.s.|
+            0130: 20005300 74007500 64006900 6F000000  | .S.t.u.d.i.o...|
+            0140: 2E000700 01004600 69006C00 65005600  |......F.i.l.e.V.|
+            0150: 65007200 73006900 6F006E00 00000000  |e.r.s.i.o.n.....|
+            0160: 30002E00 31003000 2E003000 00000000  |0...1.0...0.....|
+            0170: 32000700 01005000 72006F00 64007500  |2.....P.r.o.d.u.|
+            0180: 63007400 56006500 72007300 69006F00  |c.t.V.e.r.s.i.o.|
+            0190: 6E000000 30002E00 31003000 2E003000  |n...0...1.0...0.|
+            01A0: 00000000 44000000 01005600 61007200  |....D.....V.a.r.|
+            01B0: 46006900 6C006500 49006E00 66006F00  |F.i.l.e.I.n.f.o.|
+            01C0: 00000000 24000400 00005400 72006100  |....$.....T.r.a.|
+            01D0: 6E007300 6C006100 74006900 6F006E00  |n.s.l.a.t.i.o.n.|
+            01E0: 00000000 0904B004                    |........|
+          )
+        ]
+      ]
+    ]
+  ]
+]

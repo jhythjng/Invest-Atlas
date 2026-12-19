@@ -1,0 +1,4 @@
+Linux Xvfb + keyboard commands and X11 clipboard + SQLite readback: PASS
+Executable entry point: InvestmentAtlas --data-dir /workspace/work/native-smoke
+Snapshots: ['자동 저장', '수동 저장', '자동 저장', '자동 저장', '수동 저장']
+Body: '한글 입력 검증\n객관적 사실 확인\n가격만으로 판단을 바꾸지 않는다'

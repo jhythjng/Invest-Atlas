@@ -1,0 +1,13 @@
+Investment Atlas Studio 0.7.0 native gallery, Linux Xvfb :103, 900x700
+Fresh in-process sample workspace, GUI input with xdotool and Korean clipboard text with xclip.
+1. All reports shows 9 entries in the compact reading list.
+2. Industry navigation opens a catalog with 8 topics.
+3. Selecting 첨단 소재 shows 5 reports across listed report types and an explicit industry scope chip.
+4. Clicking this industry's macro reports narrows to 2 reports and preserves the industry chip.
+5. First report opens in compact detail and shows two industry and two macro connection chips.
+6. Ctrl+Shift+F returns to the same 2 filtered reports, preserves the report in open tabs, and focuses one search field.
+7. Pasting 자금조달 returns 1 matching report in that same scoped result set.
+Visual finding in step 7: when search is nonempty on an active scope at 900x700, the filter control can wrap onto the next toolbar row. Search and filter functionality remain usable.
+8. Clicking the retained tab reopens the report. Clicking its 유동성 connection opens the macro scope, clears the earlier query and shows the 1 matching linked report.
+
+Final build follow-up at 900x700: entered 사이클 with the 설비 투자 scope active. Result count was 1 and the text field, clear and applied filter controls shared one row. See compact/research-library-filter.png.

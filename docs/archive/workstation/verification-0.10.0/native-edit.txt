@@ -1,0 +1,3 @@
+Linux native 1600x940: opened the questionnaire editor, changed a Buy question title and increased its weight by 5, then saved.
+New decision starts with the edited title and a 105-point denominator in SQLite. Prior decision preserved the 10-point default.
+Sell and Hold each retained ten questions.

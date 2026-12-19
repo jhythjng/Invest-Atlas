@@ -1,0 +1,3 @@
+    Blocking waiting for file lock on build directory
+   Compiling investment-atlas v0.5.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `release` profile [optimized] target(s) in 4m 33s

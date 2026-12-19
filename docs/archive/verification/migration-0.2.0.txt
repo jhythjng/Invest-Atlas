@@ -1,0 +1,9 @@
+   Compiling investment-atlas v0.2.0 (/workspace/work/legacy-source)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.32s
+     Running `/workspace/work/InvestmentAtlas-Studio/target/debug/examples/migration_fixture /workspace/work/legacy-fixture`
+Fixture created with 0.2.0
+   Compiling investment-atlas v0.3.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.54s
+     Running `target/debug/examples/verify_migration /workspace/work/legacy-fixture`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.3.0.

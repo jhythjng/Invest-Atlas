@@ -1,0 +1,135 @@
+[
+  {
+    "id": "official-line",
+    "source": "https://echarts.apache.org/examples/en/editor.html?c=line-simple",
+    "option": {
+      "xAxis": {"type": "category", "data": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]},
+      "yAxis": {"type": "value"},
+      "series": [{"type": "line", "data": [150, 230, 224, 218, 135, 147, 260]}]
+    }
+  },
+  {
+    "id": "official-horizontal",
+    "source": "https://echarts.apache.org/examples/en/editor.html?c=bar-y-category",
+    "option": {
+      "title": {"text": "World Population"},
+      "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
+      "legend": {},
+      "xAxis": {"type": "value", "boundaryGap": [0, 0.01]},
+      "yAxis": {"type": "category", "data": ["Brazil", "Indonesia", "USA", "India", "China", "World"]},
+      "series": [
+        {"name": "2011", "type": "bar", "data": [18203, 23489, 29034, 104970, 131744, 630230]},
+        {"name": "2012", "type": "bar", "data": [19325, 23438, 31000, 121594, 134141, 681807]}
+      ]
+    }
+  },
+  {
+    "id": "official-donut",
+    "source": "https://echarts.apache.org/examples/en/editor.html?c=pie-doughnut",
+    "option": {
+      "tooltip": {"trigger": "item"},
+      "legend": {"top": "5%", "left": "center"},
+      "series": [{
+        "name": "Access From", "type": "pie", "radius": ["40%", "70%"], "avoidLabelOverlap": false,
+        "label": {"show": false, "position": "center"},
+        "emphasis": {"label": {"show": true, "fontSize": 40, "fontWeight": "bold"}},
+        "labelLine": {"show": false},
+        "data": [
+          {"value": 1048, "name": "Search Engine"}, {"value": 735, "name": "Direct"},
+          {"value": 580, "name": "Email"}, {"value": 484, "name": "Union Ads"}, {"value": 300, "name": "Video Ads"}
+        ]
+      }]
+    }
+  },
+  {
+    "id": "official-combined",
+    "source": "https://echarts.apache.org/examples/en/editor.html?c=mix-line-bar",
+    "adaptation": "Converted the three valueFormatter functions to equivalent JSON templates.",
+    "option": {
+      "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross", "crossStyle": {"color": "#999"}}},
+      "toolbox": {"feature": {"dataView": {"show": true, "readOnly": false}, "magicType": {"show": true, "type": ["line", "bar"]}, "restore": {"show": true}, "saveAsImage": {"show": true}}},
+      "legend": {"data": ["Evaporation", "Precipitation", "Temperature"]},
+      "xAxis": [{"type": "category", "data": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "axisPointer": {"type": "shadow"}}],
+      "yAxis": [
+        {"type": "value", "name": "Precipitation", "min": 0, "max": 250, "interval": 50, "axisLabel": {"formatter": "{value} ml"}},
+        {"type": "value", "name": "Temperature", "min": 0, "max": 25, "interval": 5, "axisLabel": {"formatter": "{value} °C"}}
+      ],
+      "series": [
+        {"name": "Evaporation", "type": "bar", "tooltip": {"valueFormatter": "{value} ml"}, "data": [2.0, 4.9, 7.0, 23.2, 25.6, 76.7, 135.6, 162.2, 32.6, 20.0, 6.4, 3.3]},
+        {"name": "Precipitation", "type": "bar", "tooltip": {"valueFormatter": "{value} ml"}, "data": [2.6, 5.9, 9.0, 26.4, 28.7, 70.7, 175.6, 182.2, 48.7, 18.8, 6.0, 2.3]},
+        {"name": "Temperature", "type": "line", "yAxisIndex": 1, "tooltip": {"valueFormatter": "{value} °C"}, "data": [2.0, 2.2, 3.3, 4.5, 6.3, 10.2, 20.3, 23.4, 23.0, 16.5, 12.0, 6.2]}
+      ]
+    }
+  },
+  {
+    "id": "official-dataset",
+    "source": "https://echarts.apache.org/examples/en/editor.html?c=dataset-simple0",
+    "option": {
+      "legend": {}, "tooltip": {},
+      "dataset": {"source": [
+        ["product", "2015", "2016", "2017"],
+        ["Matcha Latte", 43.3, 85.8, 93.7], ["Milk Tea", 83.1, 73.4, 55.1],
+        ["Cheese Cocoa", 86.4, 65.2, 82.5], ["Walnut Brownie", 72.4, 53.9, 39.1]
+      ]},
+      "xAxis": {"type": "category"}, "yAxis": {},
+      "series": [{"type": "bar"}, {"type": "bar"}, {"type": "bar"}]
+    }
+  },
+  {
+    "id": "letter-composite",
+    "adaptation": "Synthetic figures for compound investment-letter analysis. No source-letter data.",
+    "option": {
+      "baseOption": {
+        "title": {"text": "AI 인프라 투자와 성장률", "subtext": "검증용 가상 수치", "left": "center"},
+        "legend": {"top": 56, "data": ["컴퓨팅", "전력", "성장률"]},
+        "grid": {"left": 64, "right": 64, "top": 98, "bottom": 64, "containLabel": true},
+        "tooltip": {"trigger": "axis", "valueFormatter": "{value}억 달러", "axisPointer": {"type": "cross"}},
+        "axisPointer": {"link": [{"xAxisIndex": "all"}], "label": {"formatter": "{value}"}},
+        "dataset": {"source": [
+          {"연도": "2024", "컴퓨팅": 31, "전력": 12, "성장률": 18},
+          {"연도": "2025", "컴퓨팅": 61, "전력": 19, "성장률": 34},
+          {"연도": "2026", "컴퓨팅": 82, "전력": 30, "성장률": 42},
+          {"연도": "2027", "컴퓨팅": 141, "전력": 55, "성장률": 56}
+        ]},
+        "xAxis": {"type": "category"},
+        "yAxis": [
+          {"type": "value", "name": "투자 규모", "axisLabel": {"formatter": "${value}"}},
+          {"type": "value", "name": "성장률", "alignTicks": true, "axisLabel": {"formatter": "{value}%"}}
+        ],
+        "series": [
+          {"type": "bar", "name": "컴퓨팅", "stack": "capex", "encode": {"x": "연도", "y": "컴퓨팅"}, "itemStyle": {"borderRadius": [3, 3, 0, 0]}},
+          {"type": "bar", "name": "전력", "stack": "capex", "encode": {"x": "연도", "y": "전력"}},
+          {"type": "line", "name": "성장률", "yAxisIndex": 1, "encode": {"x": "연도", "y": "성장률"},
+            "lineStyle": {"width": 3, "type": "dashed"}, "areaStyle": {"opacity": 0.12},
+            "label": {"show": true, "formatter": "{@성장률}%"}, "tooltip": {"valueFormatter": "{value}%"},
+            "markLine": {"label": {"formatter": "{b}"}, "data": [{"name": "기준선", "yAxis": 25}, {"name": "평균선", "type": "average", "valueDim": "성장률"}]},
+            "markPoint": {"data": [{"name": "고점", "type": "max"}]},
+            "markArea": {"data": [[{"name": "전환 구간", "xAxis": "2025"}, {"xAxis": "2026"}]]}}
+        ],
+        "dataZoom": [{"type": "inside", "xAxisIndex": 0}, {"type": "slider", "xAxisIndex": 0}],
+        "toolbox": {"feature": {"dataZoom": {"yAxisIndex": "none"}, "saveAsImage": {"name": "capex", "type": "svg"}}},
+        "graphic": {"elements": [{"type": "text", "left": 18, "top": 15, "style": {"text": "SCENARIO", "fill": "#526a86", "fontSize": 12}}]},
+        "animation": true, "animationDuration": 300
+      },
+      "media": [
+        {"query": {"maxWidth": 560}, "option": {"legend": {"orient": "vertical", "right": 4}, "grid": {"left": 30, "right": 32, "top": 120}}},
+        {"option": {"legend": {"orient": "horizontal", "left": "center"}, "grid": {"left": 64, "right": 64, "top": 98}}}
+      ]
+    }
+  },
+  {
+    "id": "letter-log",
+    "adaptation": "Synthetic capital intensity and valuation sensitivity on a logarithmic scale.",
+    "option": {
+      "title": {"text": "투자 규모와 배수 · 로그 스케일"},
+      "xAxis": {"type": "category", "data": ["2024", "2025", "2026", "2027"]},
+      "yAxis": {"type": "log", "logBase": 10, "min": 1, "axisLine": {"onZero": false}, "axisLabel": {"formatter": "{value}%"}},
+      "tooltip": {"formatter": "{b}: {c}배"},
+      "visualMap": {"min": 1, "max": 200, "show": false, "inRange": {"color": ["#5a82c0", "#b75e66"]}},
+      "series": [{"type": "line", "data": [2, 6, 24, 120], "label": {"show": true, "formatter": "{c}배"},
+        "itemStyle": {"color": {"type": "linear", "x": 0, "y": 0, "x2": 0, "y2": 1,
+          "colorStops": [{"offset": 0, "color": "#437bcb"}, {"offset": 1, "color": "#4eac91"}]}},
+        "markLine": {"data": [{"yAxis": 10, "name": "기준"}]}}]
+    }
+  }
+]

@@ -1,0 +1,4 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running `target/debug/examples/verify_legacy ../workstation-legacy.CGmlys`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.5.0.

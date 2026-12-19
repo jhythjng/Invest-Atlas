@@ -1,0 +1,5 @@
+docs/studio-screenshots/outlook-0.3.3/market-outlook-compact.png 900x700
+docs/studio-screenshots/outlook-0.3.3/market-outlook-edit.png 1920x1080
+docs/studio-screenshots/outlook-0.3.3/market-outlook.png 1920x1080
+docs/studio-screenshots/outlook-0.3.3/stock-document-suggestions.png 1920x1080
+docs/studio-screenshots/outlook-0.3.3/stock-registration-suggestions.png 1920x1080

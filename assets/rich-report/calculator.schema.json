@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:investment-atlas:calculator",
+  "title": "calculator",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 320
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/variable"
+      },
+      "minProperties": 1,
+      "maxProperties": 20,
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z_0-9]{0,29}$"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "expression": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "digits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          }
+        },
+        "required": [
+          "label",
+          "expression"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 12
+    }
+  },
+  "required": [
+    "variables",
+    "outputs"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "variable": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "value": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 320
+        }
+      },
+      "required": [
+        "value",
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

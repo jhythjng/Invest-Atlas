@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.85s
+     Running tests/core.rs (target/debug/build/investment-atlas/cd6ac01278cd0f3d/out/core-cd6ac01278cd0f3d)
+
+running 1 test
+10000 docs insert=13.908032585s, Korean search=101.627412ms
+test ten_thousand_documents ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 14.04s
+

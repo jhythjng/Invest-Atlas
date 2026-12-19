@@ -1,0 +1,81 @@
+[package]
+name = "investment-atlas"
+version = "0.33.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Offline personal investment research workspace"
+license = "MIT"
+
+[[bin]]
+name = "InvestmentAtlas"
+path = "src/main.rs"
+
+[dependencies]
+libloading = "0.8"
+arboard = { version = "3.7", default-features = false }
+ego-tree = "0.10"
+eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "persistence"] }
+egui_commonmark = "=0.20.0"
+pulldown-cmark = { version = "=0.12.2", default-features = false }
+quick-xml = "0.41"
+# 텔레그램 계정 연결(구독 채널 불러오기). 세션은 SQLite 저장소 없이 직접 파일로 둔다.
+grammers-client = { version = "0.12", default-features = false }
+grammers-mtproto = "0.12"
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+rusqlite = { version = "=0.34.0", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+fs2 = "0.4"
+rfd = "0.15"
+similar = "2"
+csv = "1"
+scraper = { version = "0.24", default-features = false }
+encoding_rs = "0.8"
+tempfile = "3"
+sha2 = "0.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+rust_xlsxwriter = { version = "0.96.0", default-features = false }
+tiny_http = { version = "0.12", path = "vendor/tiny_http" }
+base64 = "0.22"
+# Checks a system font before egui reads it, as egui stops on a bad one.
+ab_glyph = "0.2.32"
+memmap2 = "0.9"
+ttf-parser = "0.25"
+serde_yaml_ng = "0.10.0"
+zip = { version = "7.4", default-features = false }
+# 내장 투자 서한(assets/letters)의 gzip을 푼다. zip이 이미 쓰는 판이다.
+flate2 = "1"
+
+[features]
+# 개발용 화면 자동 캡처·검토 도구. 배포 빌드에서는 제외한다.
+ui-audit = []
+embedded-webkit = ["dep:wry", "dep:gtk", "dep:webkit2gtk"]
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5.4"
+wry = { version = "=0.54.4", default-features = false, features = ["os-webview"] }
+webview2-com = "0.38"
+windows-core = "0.61"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["x11"] }
+wry = { version = "=0.54.4", default-features = false, features = ["os-webview", "x11"], optional = true }
+gtk = { version = "0.18", optional = true }
+webkit2gtk = { version = "=2.0.2", optional = true }
+
+# Markdown 소제목 글꼴 · 줄 간격 · 목록 표시를 앱에 맞춘 사본. 바꾼 곳은 ARCHITECTURE.md의 vendor 설명을 본다.
+[patch.crates-io]
+egui_commonmark_backend = { path = "vendor/egui_commonmark_backend" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+

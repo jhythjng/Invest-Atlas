@@ -1,0 +1,3 @@
+Clicked the report title in a 1600×940 Linux app window. The PDF spans 1500 px.
+Ctrl+F found the PDF text on page 2. The stored last page was 2.
+Returned to the report list and verified the reader selection was cleared.

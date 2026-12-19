@@ -1,0 +1,7 @@
+/workspace/work/toolchain/mingw/bin/x86_64-w64-mingw32-clang
+/workspace/work/toolchain/mingw/bin/x86_64-w64-mingw32-windres
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling investment-atlas v0.10.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `release` profile [optimized] target(s) in 2m 20s

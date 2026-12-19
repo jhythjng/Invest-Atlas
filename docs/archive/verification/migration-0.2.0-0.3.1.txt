@@ -1,0 +1,5 @@
+   Compiling investment-atlas v0.3.1 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.46s
+     Running `target/debug/examples/verify_migration /workspace/work/fixture-031.POPsZ7`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.3.1.

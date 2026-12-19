@@ -1,0 +1,157 @@
+name: Build Windows EXE
+# 같은 커밋을 다시 빌드하는 실행은 이름에 커밋을 붙여 구별한다(아래 download-server).
+run-name: ${{ inputs.sha && format('{0} · {1} 다시 빌드', github.workflow, inputs.sha) || '' }}
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: '빌드할 커밋. 비우면 고른 브랜치의 최신 커밋'
+        required: false
+        default: ''
+      reroll:
+        description: '막히는 다운로드 서버를 피해 다시 빌드한 횟수(자동으로 채움)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write   # 태그 push 시 Release 생성에 필요
+
+jobs:
+  # 포맷·Clippy·테스트는 exe 빌드와 다른 Windows 서버에서 동시에 돌린다.
+  # 캐시는 작업마다 따로 둔다(검사는 개발·테스트 빌드, exe는 release 빌드를 쓴다).
+  checks:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+
+      - name: Install Rust (stable + clippy, rustfmt)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: checks
+
+      - name: Set up MSVC developer environment (rc.exe, link.exe)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Format, Clippy and tests
+        shell: pwsh
+        run: ./scripts/build-windows.ps1 -ChecksOnly
+
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+
+      - name: Install Rust (stable + clippy, rustfmt)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up MSVC developer environment (rc.exe, link.exe)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # 태그 릴리스는 검사까지 이 작업에서 마친 뒤 올린다.
+      - name: Run build script
+        shell: pwsh
+        run: ./scripts/build-windows.ps1 ${{ !startsWith(github.ref, 'refs/tags/v') && '-SkipChecks' || '' }}
+
+      - name: Upload artifact
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: InvestmentAtlas-Windows-x64-${{ inputs.sha || github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Zip dist for release (tag push only)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: Compress-Archive -Path dist/* -DestinationPath "InvestmentAtlas-Windows-x64-${{ github.ref_name }}.zip"
+
+      - name: Publish GitHub Release (tag push only)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            InvestmentAtlas-Windows-x64-${{ github.ref_name }}.zip
+            dist/InvestmentAtlas.exe
+
+  # 크롬은 GitHub가 빌드 파일을 올려 둔 저장 서버에 따라 내려받기를 막기도 한다.
+  # 막히는 서버에 올라갔으면 같은 커밋을 새로 빌드하고 이 실행의 파일은 지운다.
+  # 자세한 내용: docs/dev/WINDOWS_DOWNLOAD.md
+  download-server:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write   # 빌드 파일 확인 · 삭제와 새 실행 시작에만 쓴다
+    env:
+      BLOCKED_HOSTS: >-
+        productionresultssa15.blob.core.windows.net
+      MAX_REROLL: 3
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ARTIFACT: ${{ needs.build.outputs.artifact-id }}
+      REF: ${{ github.ref_name }}
+      SHA: ${{ inputs.sha || github.sha }}
+      REROLL: ${{ inputs.reroll || '0' }}
+      RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/build-windows.yml
+    steps:
+      - name: Check where the download is stored
+        shell: bash
+        run: |
+          case "$REROLL" in ''|*[!0-9]*) REROLL=0 ;; esac
+          # 주소에 붙는 서명은 남기지 않고 서버 이름만 꺼낸다.
+          url=$(curl -sS -o /dev/null -w '%{redirect_url}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/artifacts/$ARTIFACT/zip" || true)
+          host=$(printf '%s' "$url" | cut -d/ -f3)
+          if [ -z "$host" ]; then
+            echo "::warning::다운로드 서버를 확인하지 못했습니다. 크롬에서 막히면 $RUNS 에서 Run workflow로 다시 빌드하세요."
+            exit 0
+          fi
+          echo "다운로드 서버: $host"
+          echo "다운로드 서버: \`$host\`" >> "$GITHUB_STEP_SUMMARY"
+          case " $BLOCKED_HOSTS " in
+            *" $host "*) ;;
+            *) exit 0 ;;
+          esac
+          if [ "$REROLL" -ge "$MAX_REROLL" ]; then
+            echo "::warning::$MAX_REROLL번 다시 빌드해도 크롬이 막는 서버($host)에 올라갔습니다. 이 파일은 크롬에서 막힐 수 있습니다. $RUNS 에서 Run workflow로 한 번 더 빌드하거나 gh run download로 받으세요."
+            exit 0
+          fi
+          next=$((REROLL + 1))
+          if gh workflow run build-windows.yml --repo "$REPO" --ref "$REF" -f sha="$SHA" -f reroll="$next"; then
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$ARTIFACT" \
+              && removed="이 실행의 파일은 지웠습니다." \
+              || removed="이 실행의 파일은 지우지 못했으니 받지 마세요."
+            msg="크롬이 막는 다운로드 서버($host)에 올라가서 같은 커밋을 새로 빌드합니다($next번째). $removed Actions의 'Build Windows EXE · $SHA 다시 빌드' 실행에서 받으세요: $RUNS"
+          else
+            msg="크롬이 막는 다운로드 서버($host)에 올라갔는데 새 빌드를 시작하지 못했습니다. $RUNS 에서 Run workflow로 다시 빌드하세요."
+          fi
+          echo "::warning::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"

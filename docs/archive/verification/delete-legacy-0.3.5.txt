@@ -1,0 +1,5 @@
+   Compiling investment-atlas v0.3.5 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.90s
+     Running `target/debug/examples/verify_delete_legacy /workspace/work/fixture-035.TMZIWq`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.3.5.

@@ -1,0 +1,2 @@
+    Checking investment-atlas v0.7.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized] target(s) in 12.76s

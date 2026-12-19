@@ -1,0 +1,5 @@
+   Compiling investment-atlas v0.10.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `dev` profile [unoptimized] target(s) in 33.57s
+     Running `target/debug/examples/verify_legacy /tmp/atlas-decision-0100-legacy.Bjp0oq`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.10.0.

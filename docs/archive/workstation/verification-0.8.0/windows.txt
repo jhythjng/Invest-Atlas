@@ -1,0 +1,4 @@
+/workspace/work/toolchain/mingw/bin/x86_64-w64-mingw32-clang
+/workspace/work/toolchain/mingw/bin/x86_64-w64-mingw32-windres
+   Compiling investment-atlas v0.8.0 (/workspace/work/InvestmentAtlas-Studio)
+    Finished `release` profile [optimized] target(s) in 1m 55s

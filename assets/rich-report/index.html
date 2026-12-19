@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investment Atlas · 리포트</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="vendor/katex.css">
+<link rel="stylesheet" href="report.css">
+<script defer src="vendor/markdown-it.js"></script>
+<script defer src="vendor/markdown-it-footnote.js"></script>
+<script defer src="vendor/purify.js"></script>
+<script defer src="vendor/echarts.js"></script>
+<script defer src="vendor/mermaid.js"></script>
+<script defer src="vendor/katex.js"></script>
+<script defer src="validate.js"></script>
+<script defer src="md-normalize.js"></script>
+<script defer src="chart-compat.js"></script>
+<script defer src="vendor/acorn.js"></script>
+<script defer src="chart-import.js"></script>
+<script defer src="visual-layout.js"></script>
+<script defer src="reader-notes.js"></script>
+<script defer src="report.js"></script>
+</head>
+<body>
+<header class="appbar">
+  <div class="identity"><span class="brand">Investment Atlas</span><h1 id="report-title">리포트</h1><p id="report-byline" hidden></p></div>
+  <div class="actions">
+    <button id="toc-toggle" type="button" aria-expanded="false" aria-controls="toc-panel">목차</button>
+    <button id="find-toggle" type="button" aria-expanded="false">본문 찾기</button>
+    <span id="status" role="status" aria-live="polite"></span>
+    <button id="split" type="button" aria-pressed="false">분할 편집</button>
+    <button id="theme" type="button">라이트 모드</button>
+    <button id="print" class="primary" type="button">PDF 출력</button>
+  </div>
+</header>
+<div id="find-bar" hidden><input id="find-query" type="search" aria-label="본문 검색" placeholder="찾을 문구"><span id="find-count" role="status"></span><button id="find-prev" type="button">이전</button><button id="find-next" type="button">다음</button><button id="find-close" type="button">닫기</button></div>
+<progress id="reading-progress" max="1" value="0" aria-label="읽기 진행률" hidden></progress>
+<nav id="toc-panel" aria-label="리포트 목차" hidden></nav>
+<main id="layout">
+  <section class="editor" aria-label="Markdown 편집">
+    <div class="section-head"><h2>Markdown 원문</h2>
+      <div class="actions"><button id="import" type="button">가져오기</button><button id="image" type="button">이미지</button><button id="copy" type="button">전체 복사</button><button id="download" type="button">.md 저장</button></div>
+    </div>
+    <div class="section-head split-controls">
+      <label for="split-ratio">편집기 너비 <input id="split-ratio" type="range" min="30" max="65" value="45"></label>
+      <label><input id="split-sync" type="checkbox"> 스크롤 연동</label>
+    </div>
+    <textarea id="source" aria-label="Markdown 원문" spellcheck="false" wrap="soft" placeholder="그래프를 포함한 Markdown 리포트를 여기에 붙여넣으세요."></textarea>
+  </section>
+  <section class="preview" aria-label="리포트 미리보기">
+    <nav class="reading-tools"><button id="read-copy" type="button">Markdown 복사</button><button id="read-download" type="button">.md 저장</button></nav>
+    <button id="note-library" hidden>연구 메모</button>
+    <article id="report"></article>
+  </section>
+</main>
+<dialog id="reader-enlargement" aria-labelledby="reader-enlargement-title">
+  <form method="dialog"><div class="section-head"><h2 id="reader-enlargement-title"></h2><button>닫기</button></div></form>
+  <div id="reader-enlargement-body"></div>
+</dialog>
+<div id="selection-tools" hidden><button id="note-add">강조·메모</button><button id="note-copy">복사</button></div>
+<dialog id="note-dialog" aria-labelledby="note-title">
+  <div class="section-head"><h2 id="note-title">연구 메모</h2><button id="note-close">닫기</button></div>
+  <section id="note-form">
+    <blockquote id="note-quote"></blockquote>
+    <label>메모 <textarea id="note-memo" maxlength="2000" placeholder="강조만 남기려면 비워 두세요"></textarea></label>
+    <label>관련 종목 <select id="note-stock"><option value="">선택 안 함</option></select></label>
+    <label>투자 가설 <select id="note-thesis"><option value="">선택 안 함</option></select></label>
+    <button class="primary" id="note-save">저장</button>
+  </section>
+  <div id="note-items"></div><p role="alert" id="note-error"></p>
+</dialog>
+<dialog id="block-dialog">
+  <form method="dialog">
+    <div class="section-head"><h2 id="block-title">블록 편집</h2><button value="cancel">닫기</button></div>
+    <label id="series-label" hidden>계열 <select id="series"></select></label>
+    <div id="data-grid" hidden></div>
+    <textarea id="block-source" aria-label="블록 데이터" spellcheck="false"></textarea>
+    <p id="block-error" role="alert"></p>
+    <div class="actions dialog-actions"><button id="apply-block" class="primary" type="button">블록 적용</button></div>
+  </form>
+</dialog>
+<input id="markdown-file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
+<input id="image-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+</body>
+</html>

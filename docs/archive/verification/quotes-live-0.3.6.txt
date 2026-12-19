@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running unittests src/lib.rs (target/debug/build/investment-atlas/d632b0019752359a/out/investment_atlas-d632b0019752359a)
+
+running 1 test
+005930  171200 KRW  trade=2026-11-26 retrieved=2026-11-26 10:24:01.655345046 UTC
+000660  1054000 KRW  trade=2026-11-26 retrieved=2026-11-26 10:24:02.616658326 UTC
+035720  30200 KRW  trade=2026-11-26 retrieved=2026-11-26 10:24:03.628025611 UTC
+test quotes::tests::live_daily_price_and_cache ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 27 filtered out; finished in 3.15s
+

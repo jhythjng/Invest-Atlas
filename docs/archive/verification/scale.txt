@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/core.rs (target/debug/build/investment-atlas/3cfee116597c664f/out/core-3cfee116597c664f)
+
+running 1 test
+10000 docs insert=20.927661234s, Korean search=107.559187ms
+test ten_thousand_documents ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 21.05s
+

@@ -1,0 +1,4 @@
+    Finished `dev` profile [unoptimized] target(s) in 0.49s
+     Running `target/debug/examples/verify_legacy /tmp/atlas-brokerage-080-legacy.4owSIr`
+Original 0.2.0 store opened and values, attachment, history, and setting verified.
+Original 0.2.0 backup restored and verified by Studio 0.8.0.
