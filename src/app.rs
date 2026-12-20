@@ -817,6 +817,10 @@ pub struct Atlas {
     /// News and filings of the companies whose pages are open.
     pub(crate) news: crate::stock_news::News,
     pub(crate) news_view: crate::stock_news_view::View,
+    /// 리서치 허브 목록(종목 · 기업 · 주제)의 대상, 필터, 불러온 쪽.
+    pub(crate) hub: crate::hub::view::State,
+    /// 연구 데스크의 검증 필요 카드를 다시 읽어야 하면 참.
+    pub(crate) desk_hub_stale: bool,
     pub(crate) research: crate::broker_reports::Research,
     pub(crate) broker_saves: crate::broker_reports_save::Saver,
     pub(crate) broker_view: crate::broker_reports_view::Chapter,
@@ -958,6 +962,8 @@ impl Atlas {
             themes_view: Default::default(),
             news: crate::stock_news::News::new(&root),
             news_view: Default::default(),
+            hub: Default::default(),
+            desk_hub_stale: true,
             research: crate::broker_reports::Research::new(&root),
             broker_saves: Default::default(),
             broker_view: Default::default(),
@@ -1015,11 +1021,7 @@ impl Atlas {
             ime_original: None,
             journal_draft: None,
         };
-        let last_tab = app
-            .prefs
-            .layout
-            .stock_tab
-            .min(crate::stock_news_view::REPORTS_TAB);
+        let last_tab = app.prefs.layout.stock_tab.min(crate::hub::view::STOCK_TAB);
         app.desk.settings_tab = app.prefs.layout.settings_tab.min(9);
         let last_document = app.prefs.last_document.clone();
         let active_stock = app.prefs.active_stock.clone();

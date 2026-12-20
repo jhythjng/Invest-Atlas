@@ -1098,7 +1098,10 @@ pub fn company(a: &mut Atlas, ui: &mut egui::Ui, s: &Stock) {
 
 /// Tabs that hold a list or board needing a full view in a short window.
 fn board_tab(tab: usize) -> bool {
-    matches!(tab, crate::stock_reports::TAB | 5) || crate::stock_news_view::owns(tab)
+    matches!(
+        tab,
+        crate::stock_reports::TAB | 5 | crate::hub::view::STOCK_TAB
+    ) || crate::stock_news_view::owns(tab)
 }
 
 fn chrome_id() -> egui::Id {
@@ -1135,6 +1138,8 @@ fn company_page(a: &mut Atlas, ui: &mut egui::Ui, s: &Stock, board: Option<f32>)
     let board_body = |a: &mut Atlas, ui: &mut egui::Ui| {
         if crate::stock_news_view::owns(a.desk.tab) {
             crate::stock_news_view::tab(a, ui, s);
+        } else if a.desk.tab == crate::hub::view::STOCK_TAB {
+            crate::hub::view::stock(a, ui, s);
         } else {
             research_tab(a, ui, s);
         }
@@ -1711,6 +1716,7 @@ fn company_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
         a.t("뉴스", "News"),
         a.t("공시", "Filings"),
         a.t("증권사 리포트", "Broker reports"),
+        a.t("모든 자료", "All materials"),
     ];
     let groups = [
         (a.t("개요", "Overview"), &[0][..]),
@@ -1727,7 +1733,10 @@ fn company_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
         (a.t("재무 및 시세", "Financials and quotes"), &[3, 4]),
         (a.t("가치 평가", "Valuation"), &[10, 11]),
         (a.t("투자 판단", "Decision"), &[8, 2, 1]),
-        (a.t("타임라인", "Timeline"), &[6]),
+        (
+            a.t("타임라인", "Timeline"),
+            &[6, crate::hub::view::STOCK_TAB],
+        ),
     ];
     if a.desk.tab == 9 {
         // The journal list is the timeline filtered to journal entries; keep

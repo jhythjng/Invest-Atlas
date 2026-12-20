@@ -1293,6 +1293,8 @@ fn read(a: &mut Atlas, d: &mut Daily, ui: &mut egui::Ui) {
                 Ok((output, result))
             },
             |a, (result, reading)| {
+                a.desk_hub_stale = true;
+                a.hub.invalidate();
                 let d = &mut a.intelligence.daily;
                 d.invalidate();
                 d.info = format!(

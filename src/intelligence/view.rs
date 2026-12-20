@@ -70,6 +70,7 @@ enum Tab {
     Industries,
     Evidence,
     Prompts,
+    Hub,
 }
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Load {
@@ -283,6 +284,7 @@ fn load(a: &Atlas, s: &mut State, inbox: bool) {
                     data.relations = store::relations(conn)?;
                     data.timeline = store::thesis_timeline(conn)?;
                 }
+                Tab::Hub => {}
                 Tab::Prompts => {
                     data.companies = store::monitored(conn)?;
                     data.industries = store::industries(conn)?;
@@ -306,6 +308,13 @@ pub(crate) fn open_item(a: &mut Atlas, batch: String, id: String) {
     a.intelligence.daily = daily;
 }
 
+/// 연구 도구의 자료 허브 탭을 연다. 대상은 `hub::view::open`이 정한다.
+pub(crate) fn open_hub(a: &mut Atlas) {
+    a.navigate(Page::Intelligence);
+    a.intelligence.advanced = true;
+    a.intelligence.tab = Tab::Hub;
+}
+
 pub(crate) fn open_recent(a: &mut Atlas, batch: String) {
     a.navigate(Page::Intelligence);
     a.intelligence.advanced = false;
@@ -316,6 +325,8 @@ pub(crate) fn open_recent(a: &mut Atlas, batch: String) {
 
 pub(crate) fn reports_changed(a: &mut Atlas, ids: &[String], restored: bool) {
     a.intelligence.requested = None;
+    a.desk_hub_stale = true;
+    a.hub.invalidate();
     if a.intelligence.daily.reports_changed(ids, restored) {
         a.prefs.layout.reader.last_daily = None;
     }
@@ -352,9 +363,10 @@ enum Switch {
     Tool(Tab),
 }
 
-const TOOLS: [(Tab, &str); 7] = [
+const TOOLS: [(Tab, &str); 8] = [
     (Tab::Dashboard, "브리핑"),
     (Tab::Search, "통합 검색"),
+    (Tab::Hub, "자료 허브"),
     (Tab::Companies, "기업 모니터링"),
     (Tab::Discovery, "투자 발굴"),
     (Tab::Industries, "산업 분류"),
@@ -460,6 +472,7 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
                     Tab::Industries => industries_ui(a, &mut s, ui),
                     Tab::Evidence => evidence_ui(a, &mut s, ui),
                     Tab::Prompts => prompts_ui(a, &mut s, ui),
+                    Tab::Hub => crate::hub::view::tool(a, ui),
                 }
             }
             if let Some(detail) = s.data.detail.take() {
@@ -490,6 +503,7 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
         }
         None => {}
     }
+    crate::hub::view::flush(a);
 }
 
 pub(super) fn read_inputs(paths: Vec<PathBuf>) -> Result<Vec<Input>> {
@@ -1568,7 +1582,7 @@ fn search_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
     }
 }
 
-fn industries_ui(a: &Atlas, s: &mut State, ui: &mut egui::Ui) {
+fn industries_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         field(ui, "대분류/중분류/소분류", &mut s.renamed, 300.);
         if ui
@@ -1605,6 +1619,10 @@ fn industries_ui(a: &Atlas, s: &mut State, ui: &mut egui::Ui) {
                 move |db| store::rename_industry(db, &old, &new),
                 "하위 산업과 연결을 함께 이동했습니다.",
             );
+        }
+        if !s.industry.is_empty() && ui.button("모든 자료 보기").clicked() {
+            crate::hub::view::show_target(a, crate::hub::items::Target::Topic(s.industry.clone()));
+            s.tab = Tab::Hub;
         }
         if !s.industry.is_empty() && ui.button("선택 산업 리서치").clicked() {
             s.filter = Filter {
@@ -1749,6 +1767,10 @@ fn companies_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
             if ui.link("기존 종목·포트폴리오에서 열기").clicked() {
                 crate::workspace::open_stock(a, id);
             }
+        }
+        if !c.id.is_empty() && ui.link("모든 자료 보기").clicked() {
+            crate::hub::view::show_target(a, crate::hub::items::Target::Company(c.id.clone()));
+            s.tab = Tab::Hub;
         }
         if !c.id.is_empty() && ui.link("관련 리서치 검색").clicked() {
             s.filter = Filter {

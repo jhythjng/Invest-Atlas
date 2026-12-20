@@ -61,7 +61,7 @@ CREATE TABLE hub_link(
 );
 CREATE INDEX hub_link_target ON hub_link(target_kind,target,item_kind,item_id);
 CREATE TABLE hub_topic_map(
-  path TEXT NOT NULL COLLATE NOCASE,
+  path TEXT NOT NULL COLLATE NOCASE REFERENCES intel_industry(path) ON UPDATE CASCADE ON DELETE CASCADE,
   entity TEXT NOT NULL REFERENCES research_entities(id) ON DELETE CASCADE,
   created TEXT NOT NULL,
   PRIMARY KEY(path,entity)

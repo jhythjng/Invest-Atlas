@@ -683,6 +683,9 @@ fn center(a: &mut Atlas, ui: &mut egui::Ui) {
         return;
     }
     ui.add_space(GAP - ui.spacing().item_spacing.y);
+    if crate::hub::view::desk_card(a, ui) {
+        return;
+    }
     workspace::home_records(a, ui);
     if !a.desk.risks.is_empty() {
         ui.collapsing("약화·반증된 가설", |ui| {

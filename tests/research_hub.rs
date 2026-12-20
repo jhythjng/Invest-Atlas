@@ -266,3 +266,382 @@ fn ai_research_records_model_and_prompt() -> Result<()> {
     );
     Ok(())
 }
+
+mod hub_lists {
+    use super::*;
+    use investment_atlas::hub::{
+        items::{self, Filter, ItemKind, Target},
+        state::{self, ItemState},
+    };
+
+    fn stock(db: &mut Database, name: &str, ticker: &str) -> Result<String> {
+        let mut stock = Stock::default();
+        stock.name = name.into();
+        stock.ticker = ticker.into();
+        stock.exchange = "KRX".into();
+        db.save_stock(&stock)?;
+        Ok(stock.id)
+    }
+    fn save(db: &mut Database, text: &str) -> Result<Vec<String>> {
+        let batches = paste(db, text)?;
+        let items = drafts(db, &batches)?;
+        let result = approve(db, items)?;
+        assert!(result.skipped.is_empty(), "{:?}", result.skipped);
+        Ok(result.saved)
+    }
+    fn library_report(db: &Database, id: &str, title: &str, date: &str) -> Result<()> {
+        db.conn.execute(
+            "INSERT INTO research_reports(id,hash,revision,created,updated,meta,analysis,personal,favorite,archived,deleted)
+             VALUES(?1,NULL,1,'2026-01-01','2026-01-01',json_object('title',?2,'published_date',?3),'','',0,0,0)",
+            params![id, title, date],
+        )?;
+        Ok(())
+    }
+    use rusqlite::params;
+
+    #[test]
+    fn stock_company_and_topic_hubs_collect_every_store() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Database::open(root.path())?;
+        let stock_id = stock(&mut db, "가상전자", "000001")?;
+        // 기록: 종목 연결
+        let mut doc = Document::new(Kind::Review);
+        doc.title = "가상전자 리뷰".into();
+        doc.date = "2026-03-01".into();
+        doc.stock_ids = vec![stock_id.clone()];
+        db.save_document(&doc, "테스트")?;
+        // 리포트 보관함: 종목 연결
+        library_report(&db, "lib-1", "가상전자 증권사 리포트", "2026-02-01")?;
+        db.conn.execute(
+            "INSERT INTO research_companies(report,stock) VALUES('lib-1',?1)",
+            [&stock_id],
+        )?;
+        // 받은 리서치: 기업 연결(종목코드로 앱 종목과 맞춰짐)과 산업
+        let intel = save(
+            &mut db,
+            "---\ntitle: 가상전자 HBM 점검\nprovider: Claude\npublished_at: 2026-04-01\n\
+             companies:\n  - name: 가상전자\n    exchange: KRX\n    ticker: \"000001\"\n\
+             industries: [\"반도체/메모리/HBM\"]\n---\nHBM 공급 점검 본문",
+        )?;
+        // 앱 종목이 아닌 해외 기업
+        let foreign = save(
+            &mut db,
+            "---\ntitle: 해외 가상 기업 점검\nprovider: Claude\n\
+             companies:\n  - name: Foreign Virtual Corp\n    exchange: NASDAQ\n    ticker: FVCX\n---\n해외 기업 점검 본문",
+        )?;
+        // 텔레그램 분석: 연결 열이 없어 직접 연결만 된다.
+        db.conn.execute(
+            "INSERT INTO telegram_entries(id,title,date,channel,markdown,updated,deleted,saved)
+             VALUES('tg-1','가상전자 채널 메모','2026-05-01','가상 채널','본문','2026-05-01',0,'2026-05-01')",
+            [],
+        )?;
+        let target = Target::Stock(stock_id.clone());
+        let page = items::page(&db.conn, &target, &Filter::default(), 0)?;
+        let kinds = page.items.iter().map(|i| i.kind).collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            vec![ItemKind::Intel, ItemKind::Document, ItemKind::Library],
+            "날짜 내림차순, 텔레그램은 아직 없음"
+        );
+        assert!(items::candidates(&db.conn, "채널 메모")?
+            .iter()
+            .any(|c| c.id == "tg-1"));
+        assert!(items::link(&db.conn, ItemKind::Telegram, "tg-1", &target)?);
+        assert!(!items::link(&db.conn, ItemKind::Telegram, "tg-1", &target)?);
+        let page = items::page(&db.conn, &target, &Filter::default(), 0)?;
+        assert_eq!(page.total, 4);
+        assert_eq!(page.items[0].kind, ItemKind::Telegram);
+        assert!(page.items[0].manual);
+        // 필터
+        let only = Filter {
+            kind: Some(ItemKind::Library),
+            ..Filter::default()
+        };
+        assert_eq!(items::page(&db.conn, &target, &only, 0)?.total, 1);
+        let ai = Filter {
+            source: "ai".into(),
+            ..Filter::default()
+        };
+        assert_eq!(
+            items::page(&db.conn, &target, &ai, 0)?.items[0].id,
+            intel[0]
+        );
+
+        // 앱 종목이 아닌 기업의 허브
+        let company: String = db.conn.query_row(
+            "SELECT id FROM intel_company WHERE ticker='FVCX'",
+            [],
+            |r| r.get(0),
+        )?;
+        let page = items::page(&db.conn, &Target::Company(company), &Filter::default(), 0)?;
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].id, foreign[0]);
+        // 앱 종목과 맞춰진 기업은 그 종목의 자료도 모은다.
+        let linked: String = db.conn.query_row(
+            "SELECT id FROM intel_company WHERE stock=?1",
+            [&stock_id],
+            |r| r.get(0),
+        )?;
+        assert_eq!(
+            items::page(&db.conn, &Target::Company(linked), &Filter::default(), 0)?.total,
+            4
+        );
+
+        // 주제 허브: 상위 경로가 하위 자료를 포함하고, 라이브러리 주제는 짝지은 뒤에만 들어온다.
+        let topic = Target::Topic("반도체".into());
+        assert_eq!(
+            items::page(&db.conn, &topic, &Filter::default(), 0)?.total,
+            1
+        );
+        db.conn.execute(
+            "INSERT INTO research_entities(id,kind,name,scope,profile) VALUES('ent-1','industries','메모리','','{}')",
+            [],
+        )?;
+        db.conn.execute(
+            "INSERT INTO research_links(report,entity) VALUES('lib-1','ent-1')",
+            [],
+        )?;
+        assert_eq!(
+            items::page(&db.conn, &topic, &Filter::default(), 0)?.total,
+            1
+        );
+        assert!(items::topics(&db.conn)?.contains(&"반도체/메모리".to_owned()));
+        items::map_topic(&db.conn, "반도체/메모리", "ent-1", true)?;
+        assert_eq!(
+            items::page(&db.conn, &topic, &Filter::default(), 0)?.total,
+            2
+        );
+        assert!(items::entities(&db.conn, "반도체/메모리")?
+            .iter()
+            .any(|e| e.id == "ent-1" && e.mapped));
+        // 경로 이름을 바꾸면 짝도 따라간다.
+        rename_industry(&mut db, "반도체/메모리", "반도체/기억장치")?;
+        assert_eq!(
+            items::page(
+                &db.conn,
+                &Target::Topic("반도체/기억장치".into()),
+                &Filter::default(),
+                0
+            )?
+            .total,
+            2
+        );
+        items::map_topic(&db.conn, "반도체/기억장치", "ent-1", false)?;
+        assert_eq!(
+            items::page(&db.conn, &topic, &Filter::default(), 0)?.total,
+            1
+        );
+        // 직접 연결 해제
+        assert!(items::unlink(
+            &db.conn,
+            ItemKind::Telegram,
+            "tg-1",
+            &target
+        )?);
+        assert_eq!(
+            items::page(&db.conn, &target, &Filter::default(), 0)?.total,
+            3
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn verification_state_keeps_history_and_survives_backup() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let backups = tempfile::tempdir()?;
+        let mut db = Database::open(root.path())?;
+        let stock_id = stock(&mut db, "가상전자", "000001")?;
+        let saved = save(
+            &mut db,
+            "HBM 가격이 오른다는 주장\nhttps://x.com/alpha_desk/status/1741610183685046272",
+        )?;
+        let item = saved[0].clone();
+        db.conn.execute(
+            "INSERT INTO hub_link(item_kind,item_id,target_kind,target,created) VALUES('intel',?1,'stock',?2,'2026')",
+            params![item, stock_id],
+        )?;
+        // 검증 필요 카드: 판정하지 않은 X 출처 자료
+        let (count, rows) = state::pending(&db.conn, 5)?;
+        assert_eq!((count, rows[0].id.as_str()), (1, item.as_str()));
+        assert_eq!(
+            state::get(&db.conn, ItemKind::Intel, &item)?,
+            ItemState::default()
+        );
+        let mut next = ItemState::default();
+        next.verification = "refuted".into();
+        next.stance = "bull".into();
+        next.note = "공급 계약 공시와 다름".into();
+        assert!(state::set(&mut db.conn, ItemKind::Intel, &item, &next)?);
+        assert!(!state::set(&mut db.conn, ItemKind::Intel, &item, &next)?);
+        assert_eq!(state::history(&db.conn, ItemKind::Intel, &item)?.len(), 3);
+        assert_eq!(state::pending(&db.conn, 5)?.0, 0);
+        assert!(state::set(
+            &mut db.conn,
+            ItemKind::Intel,
+            &item,
+            &ItemState {
+                verification: "bogus".into(),
+                ..ItemState::default()
+            }
+        )
+        .is_err());
+
+        let target = Target::Stock(stock_id.clone());
+        let page = items::page(&db.conn, &target, &Filter::default(), 0)?;
+        assert_eq!(page.items[0].verification, "refuted");
+        assert_eq!(page.items[0].stance, "bull");
+        let hidden = Filter {
+            hide_refuted: true,
+            ..Filter::default()
+        };
+        assert_eq!(items::page(&db.conn, &target, &hidden, 0)?.total, 0);
+
+        let records = state::source_records(&db.conn)?;
+        assert_eq!(records.len(), 1);
+        assert_eq!((records[0].refuted, records[0].small()), (1, true));
+
+        // 이 자료를 근거로 삼은 가설에 "근거 반박됨"
+        let mut thesis = Document::new(Kind::Thesis);
+        thesis.title = "가상 가설".into();
+        db.save_document(&thesis, "테스트")?;
+        db.conn.execute(
+            "INSERT INTO intel_document(item,document) VALUES(?1,?2)",
+            params![item, thesis.id],
+        )?;
+        let refuted = state::refuted_evidence(&db.conn, &thesis.id)?;
+        assert_eq!(refuted.len(), 1);
+        // 판단 기록이 참조한 기록이 반박된 경우
+        let mut note = Document::new(Kind::Note);
+        note.title = "가상 근거 메모".into();
+        db.save_document(&note, "테스트")?;
+        let mut decision = Document::new(Kind::Decision);
+        decision.title = "가상 판단".into();
+        decision.decision_references = vec![investment_atlas::domain::DecisionReference {
+            id: note.id.clone(),
+            kind: Kind::Note,
+            title: note.title.clone(),
+            source_date: String::new(),
+            source_updated: String::new(),
+            captured_at: String::new(),
+            excerpt: String::new(),
+        }];
+        db.save_document(&decision, "테스트")?;
+        assert!(state::refuted_evidence(&db.conn, &decision.id)?.is_empty());
+        state::set(
+            &mut db.conn,
+            ItemKind::Document,
+            &note.id,
+            &ItemState {
+                verification: "refuted".into(),
+                ..ItemState::default()
+            },
+        )?;
+        assert_eq!(
+            state::refuted_evidence(&db.conn, &decision.id)?,
+            vec!["가상 근거 메모".to_owned()]
+        );
+
+        // 백업 후 상태를 바꾸고 복원하면 백업 때 상태로 돌아온다.
+        let backup = investment_atlas::backup::create(&db, backups.path(), 3)?;
+        state::set(&mut db.conn, ItemKind::Intel, &item, &ItemState::default())?;
+        investment_atlas::backup::restore(&mut db, &backup.path, backups.path())?;
+        assert_eq!(
+            state::get(&db.conn, ItemKind::Intel, &item)?.verification,
+            "refuted"
+        );
+        assert_eq!(state::history(&db.conn, ItemKind::Intel, &item)?.len(), 3);
+        drop(db);
+        let db = Database::open(root.path())?;
+        assert_eq!(
+            state::get(&db.conn, ItemKind::Intel, &item)?.note,
+            "공급 계약 공시와 다름"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn first_page_of_ten_thousand_items_is_fast() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut db = Database::open(root.path())?;
+        let stock_id = stock(&mut db, "가상전자", "000001")?;
+        let tx = db.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO intel_source(id,digest,name,original,external_id,created) VALUES('src','d','가상','','','2026')",
+            [],
+        )?;
+        tx.execute(
+            "INSERT INTO intel_company(id,identity,name,exchange,ticker,stock,tier) VALUES('co','krx:000001','가상전자','KRX','000001',?1,3)",
+            [&stock_id],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO intel_industry(path) VALUES('반도체')",
+            [],
+        )?;
+        for n in 0..10_000 {
+            let date = format!("2026-{:02}-{:02}", n % 12 + 1, n % 28 + 1);
+            match n % 4 {
+                0 => {
+                    tx.execute(
+                        "INSERT INTO documents(id,kind,title,date,body,tags,updated,json) VALUES(?1,'note',?2,?3,'','',?3,'{}')",
+                        params![format!("d{n}"), format!("가상 기록 {n}"), date],
+                    )?;
+                    if n % 8 == 0 {
+                        tx.execute(
+                            "INSERT INTO entity_links(document_id,stock_id) VALUES(?1,?2)",
+                            params![format!("d{n}"), stock_id],
+                        )?;
+                    }
+                }
+                1 => {
+                    tx.execute(
+                        "INSERT INTO research_reports(id,hash,revision,created,updated,meta,analysis,personal,favorite,archived,deleted)
+                         VALUES(?1,NULL,1,?2,?2,json_object('title',?3,'published_date',?2),'','',0,0,0)",
+                        params![format!("r{n}"), date, format!("가상 리포트 {n}")],
+                    )?;
+                    if n % 8 == 1 {
+                        tx.execute(
+                            "INSERT INTO research_companies(report,stock) VALUES(?1,?2)",
+                            params![format!("r{n}"), stock_id],
+                        )?;
+                    }
+                }
+                2 => {
+                    tx.execute(
+                        "INSERT INTO intel_report(id,source,ordinal,title,body,meta,digest,state,imported,published)
+                         VALUES(?1,'src',?2,?3,'','{}',?1,'saved',?4,?4)",
+                        params![format!("i{n}"), n, format!("가상 리서치 {n}"), date],
+                    )?;
+                    if n % 8 == 2 {
+                        tx.execute(
+                            "INSERT INTO intel_report_company(item,company) VALUES(?1,'co')",
+                            [format!("i{n}")],
+                        )?;
+                    }
+                    tx.execute(
+                        "INSERT INTO intel_report_industry(item,path) VALUES(?1,'반도체')",
+                        [format!("i{n}")],
+                    )?;
+                }
+                _ => {
+                    tx.execute(
+                        "INSERT INTO telegram_entries(id,title,date,channel,markdown,updated,deleted,saved)
+                         VALUES(?1,?2,?3,'가상 채널','',?3,0,?3)",
+                        params![format!("t{n}"), format!("가상 텔레그램 {n}"), date],
+                    )?;
+                }
+            }
+        }
+        tx.commit()?;
+        db.conn.execute_batch("ANALYZE")?;
+        for target in [Target::Stock(stock_id), Target::Topic("반도체".into())] {
+            let started = std::time::Instant::now();
+            let page = items::page(&db.conn, &target, &Filter::default(), 0)?;
+            let elapsed = started.elapsed();
+            assert_eq!(page.items.len(), items::PAGE);
+            assert!(page.more);
+            eprintln!("{target:?} first page {elapsed:?} total {}", page.total);
+            assert!(elapsed.as_millis() < 150, "{target:?}: {elapsed:?}");
+        }
+        Ok(())
+    }
+}

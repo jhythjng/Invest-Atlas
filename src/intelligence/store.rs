@@ -1099,6 +1099,10 @@ pub fn rename_industry(db: &mut Database, old: &str, new: &str) -> Result<()> {
             "UPDATE intel_industry SET path=?2 WHERE path=?1",
             params![path, target],
         )?;
+        tx.execute(
+            "UPDATE OR IGNORE hub_link SET target=?2 WHERE target_kind='topic' AND target=?1 COLLATE NOCASE",
+            params![path, target],
+        )?;
         tx.execute("UPDATE intel_report SET meta=json_set(meta,'$.industries',
              (SELECT json_group_array(CASE WHEN value=?1 COLLATE NOCASE THEN ?2 ELSE value END) FROM json_each(meta,'$.industries')))
              WHERE id IN (SELECT item FROM intel_report_industry WHERE path=?2)", params![path,target])?;

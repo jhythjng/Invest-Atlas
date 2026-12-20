@@ -9,7 +9,7 @@ mod view;
 #[cfg(feature = "ui-audit")]
 pub(crate) use view::audit_ready;
 pub(crate) use view::{editing, leave_tools, premium_reading, reading};
-pub(crate) use view::{open_item, open_recent, reports_changed, show, sync, tick, State};
+pub(crate) use view::{open_hub, open_item, open_recent, reports_changed, show, sync, tick, State};
 
 pub use view::Preferences;
 

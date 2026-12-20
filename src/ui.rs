@@ -1161,6 +1161,9 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
             });
             ui.add_space(if compact { 2. } else { 9. });
         }
+        if matches!(d.kind, Kind::Thesis | Kind::Review | Kind::Decision) {
+            crate::hub::view::refuted_notice(a, ui, &d.id);
+        }
         if a.desk.read && !a.focus {
             ui.label(theme::headline(d.display_title(), 34.));
             ui.add_space(10.);
