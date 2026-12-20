@@ -41,10 +41,10 @@ jobs:
         with:
           key: checks
 
+      # ilammy/msvc-dev-cmd는 Node.js 20에 묶여 있어 같은 일을 스크립트로 한다.
       - name: Set up MSVC developer environment (rc.exe, link.exe)
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+        shell: pwsh
+        run: ./scripts/msvc-env.ps1
 
       - name: Format, Clippy and tests
         shell: pwsh
@@ -68,10 +68,10 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
 
+      # ilammy/msvc-dev-cmd는 Node.js 20에 묶여 있어 같은 일을 스크립트로 한다.
       - name: Set up MSVC developer environment (rc.exe, link.exe)
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+        shell: pwsh
+        run: ./scripts/msvc-env.ps1
 
       # 태그 릴리스는 검사까지 이 작업에서 마친 뒤 올린다.
       - name: Run build script
@@ -80,7 +80,7 @@ jobs:
 
       - name: Upload artifact
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: InvestmentAtlas-Windows-x64-${{ inputs.sha || github.sha }}
           path: dist/
