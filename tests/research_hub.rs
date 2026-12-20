@@ -684,3 +684,98 @@ fn review_bundle_is_markdown_with_a_cap() -> Result<()> {
     assert!(text.len() < items::BUNDLE_LIMIT + 2_000);
     Ok(())
 }
+
+#[test]
+fn table_rows_become_indicator_records_once() -> Result<()> {
+    use investment_atlas::hub::table::{self, Dates, Plan};
+    let root = tempfile::tempdir()?;
+    let mut db = Database::open(root.path())?;
+    let stock = Stock {
+        name: "가상전자".into(),
+        ticker: "000001".into(),
+        ..Default::default()
+    };
+    db.save_stock(&stock)?;
+    let body = "| 날짜 | 가격 |\n| --- | --- |\n| 2026-01-31 | 3.25 |\n| 2026-02-28 | 3.40 |\n| 미정 | 3.5 |";
+    let found = table::tables(body);
+    let preview = table::preview(
+        &found[0],
+        &Plan {
+            name: "DRAM 현물".into(),
+            value: 1,
+            label: None,
+            dates: Dates::Column(0),
+        },
+    );
+    assert_eq!((preview.points.len(), preview.skipped.len()), (2, 1));
+    let saved = table::save(&mut db, &preview.points, "", Some(&stock.id), "합성 자료")?;
+    assert_eq!((saved.saved, saved.existing), (2, 0));
+    // 같은 값을 다시 보내면 새 기록을 만들지 않는다.
+    let again = table::save(&mut db, &preview.points, "", Some(&stock.id), "합성 자료")?;
+    assert_eq!((again.saved, again.existing), (0, 2));
+    // 기존 추적 지표 화면이 읽는 경로로 보인다. 단위는 비어 있는 그대로다.
+    let samples = investment_atlas::tracking::samples(&db, Some(&stock.id))?;
+    assert_eq!(samples.len(), 2);
+    assert_eq!(samples[0].indicator.name, "DRAM 현물");
+    assert_eq!(samples[0].indicator.unit, "");
+    assert_eq!(samples[0].indicator.value, Some(3.4));
+    assert_eq!(samples[0].date.to_string(), "2026-02-28");
+    // 단위가 다르면 다른 측정 기록이다.
+    let other = table::save(
+        &mut db,
+        &preview.points[..1],
+        "달러",
+        Some(&stock.id),
+        "합성 자료",
+    )?;
+    assert_eq!(other.saved, 1);
+    Ok(())
+}
+
+#[test]
+fn link_suggestions_skip_linked_targets_and_save_only_choices() -> Result<()> {
+    use investment_atlas::hub::{
+        items::{self, ItemKind, Target},
+        suggest,
+    };
+    let root = tempfile::tempdir()?;
+    let mut db = Database::open(root.path())?;
+    let alpha = Stock {
+        name: "가상반도체".into(),
+        ticker: "123456".into(),
+        exchange: "KRX".into(),
+        ..Default::default()
+    };
+    let beta = Stock {
+        name: "베타소재".into(),
+        ticker: "654321".into(),
+        exchange: "KRX".into(),
+        ..Default::default()
+    };
+    db.save_stock(&alpha)?;
+    db.save_stock(&beta)?;
+    let batches = paste(
+        &mut db,
+        "---\ntitle: 공급망 메모\n---\n가상반도체가 증설을 발표했다. 베타소재의 납품이 늘 것이다. AI 수요는 견조하다.",
+    )?;
+    let ready = drafts(&db, &batches)?;
+    let saved = approve(&mut db, ready)?.saved;
+    let item = &saved[0];
+    let found = suggest::for_item(&db.conn, ItemKind::Intel, item)?;
+    let targets = found.iter().map(|s| s.target.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        targets,
+        vec![
+            Target::Stock(alpha.id.clone()),
+            Target::Stock(beta.id.clone())
+        ]
+    );
+    assert!(found[0].evidence.contains("증설"));
+    // 제안만으로는 아무것도 연결되지 않는다.
+    assert_eq!(count(&db, "SELECT count(*) FROM hub_link")?, 0);
+    items::link(&db.conn, ItemKind::Intel, item, &targets[0])?;
+    let rest = suggest::for_item(&db.conn, ItemKind::Intel, item)?;
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].target, Target::Stock(beta.id.clone()));
+    Ok(())
+}

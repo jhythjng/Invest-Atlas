@@ -287,6 +287,12 @@ pub(super) fn seed(db: &mut Database) -> Result<Fixtures> {
         &post,
         &crate::hub::items::Target::Stock(stock.id.clone()),
     )?;
+    // 리서치 허브 도구: 표가 있고 다른 종목 이름이 나오는 메모 한 건.
+    let mut table_note = Document::new(Kind::Note);
+    table_note.title = "합성 지표 표".into();
+    table_note.body = "산업 자동화 검토 기업 12의 납품 단가를 함께 본다.\n\n| 날짜 | 단가 |\n| --- | --- |\n| 2026-10-31 | 1,250 |\n| 2026-11-30 | 1,310 |\n| 미정 | 확인 중 |\n".into();
+    table_note.stock_ids = vec![stock.id.clone()];
+    db.save_document(&table_note, "합성 UI 검토 자료")?;
     let mut prefs = Preferences::default();
     prefs.library.mode = 1;
     prefs.pinned.push(stock.id.clone());

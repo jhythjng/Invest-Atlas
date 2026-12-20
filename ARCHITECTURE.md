@@ -71,7 +71,9 @@ SQLite `atlas.sqlite3`는 WAL, `synchronous=FULL`, 외래 키를 사용한다. �
 
 ## 리서치 허브
 
-- 모듈: `src/hub/`. `xpost`(X 주소 해석 · Snowflake 게시 시각), `store`(스키마 9 이전 작업, 출처 · 자료 출처), `items`(저장소별 어댑터 질의와 목록 쪽 · 수동 연결 · 주제 짝 · AI 검토 묶음), `state`(검증 상태 · 이력 · 출처별 집계 · 근거 반박), `view`(종목 탭 · 연구 도구 탭 · 데스크 카드).
+- 모듈: `src/hub/`. `xpost`(X 주소 해석 · Snowflake 게시 시각), `store`(스키마 9 이전 작업, 출처 · 자료 출처), `items`(저장소별 어댑터 질의와 목록 쪽 · 수동 연결 · 주제 짝 · AI 검토 묶음), `state`(검증 상태 · 이력 · 출처별 집계 · 근거 반박), `view`(종목 탭 · 연구 도구 탭 · 데스크 카드), `table`(Markdown 파이프 표 읽기 · 엄격한 숫자 · 날짜 해석 · 측정 기록 저장), `suggest`(연결 제안), `tools`(행 메뉴의 두 창).
+- 표 → 추적 지표: 새 표 없이 기존 측정 기록 형식(`Kind::Note` + `indicator{name,unit,value}`, 종목은 `entity_links`)으로 `Database::write_document`를 한 트랜잭션에서 부른다. 같은 날짜 · 이름 · 단위 · 값 · 종목의 기록이 있으면 건너뛴다. 코드 블록 안의 표는 읽지 않고, 한 글에서 표 40개 · 표당 2,000행 · 한 번에 500건까지 다룬다.
+- 연결 제안: `suggest::known`이 앱 종목(이름 · 영문명 · 별칭 · 티커 · 거래소)과 앱 종목이 아닌 `intel_company`를 읽고, `suggest::linked`가 `hub_link`와 저장소의 기존 연결(`intel_report_company`, `research_companies`, `entity_links`)을 빼며, `suggest::suggest`가 본문 앞 20만 자에서 단서를 찾는다. 저장은 사용자가 체크한 대상만 `items::link`로 한다. 거래소 표시는 같은 줄의 티커 바로 앞 16자 안에서만 읽고, 한국 시장(KRX · KOSPI · KOSDAQ)은 하나로 본다. 이름은 앞뒤가 낱말 경계이거나 뒤에 조사 하나만 올 때만 인정하고, 다른 대상의 더 긴 이름 안에 든 짧은 이름은 버린다.
 - 표(스키마 9, 추가만): `hub_source`(종류+소문자 계정 고유), `hub_item_origin`(`item_kind,item_id` 기본키), `hub_link`(대상 종류 stock · company · topic), `hub_topic_map`(`intel_industry.path` ↔ `research_entities.id`, 경로 이름 바꾸기와 삭제를 따라감), `hub_item_state`, `hub_state_history`. `item_kind`는 intel · library · document · telegram이고 외래키가 없는 다형 참조다. 자료는 소프트 삭제만 있어 행이 남으며, 목록 질의가 각 저장소의 삭제 · 상태 열로 거른다.
 - X 가져오기는 기존 경로 그대로다: `import::parse_input`(일간 리서치, 머리말 · 제목 없음)이 `xpost::research`로 계정별 `Research`(`report_id=x:<번호>`)를 만들고, `store::stage_inputs`는 모든 후보가 이미 저장된 `x:` 번호면 새 원문 행 없이 저장된 묶음을 돌려준다. 출처는 `approve_items`의 같은 트랜잭션에서 `hub::store::record_intel_origin`이 쓴다.
 - 목록은 `library::view::job`으로 DB 작업 스레드에서 읽고, 세대 번호로 늦게 온 결과를 버린다. 연구 도구는 그리는 동안 상태를 빌려 쓰므로 자료 열기는 `hub::view::flush`에서 그린 뒤에 한다.

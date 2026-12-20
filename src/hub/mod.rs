@@ -3,5 +3,8 @@
 pub mod items;
 pub mod state;
 pub mod store;
+pub mod suggest;
+pub mod table;
+pub(crate) mod tools;
 pub(crate) mod view;
 pub mod xpost;

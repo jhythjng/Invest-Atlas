@@ -1088,6 +1088,33 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         vec![step("company", Open(View::Company(tab)), expect)],
                     );
                 }
+                // 리서치 허브 행 메뉴의 두 도구: 표를 추적 지표로, 연결 제안.
+                let hub = crate::hub::view::STOCK_TAB;
+                let find = |steps: &mut Vec<_>| {
+                    // 앞 시나리오의 검색어가 남아 있을 수 있어 늘 보이는 머리를 기대한다.
+                    steps.push(step("hub", Open(View::Company(hub)), "모든 자료"));
+                    steps.push(step("search", Click("hub-search"), "모든 자료"));
+                    steps.push(step("searched", Replace("합성 지표 표"), "합성 지표 표"));
+                    steps.push(step("menu", Click("자료 메뉴"), "표를 추적 지표로…"));
+                };
+                let mut table_steps = Vec::new();
+                find(&mut table_steps);
+                table_steps.push(step("table", Click("표를 추적 지표로…"), "값 열"));
+                // 낮은 창에서도 확인 체크와 저장 버튼까지 닿아야 한다.
+                table_steps.push(step(
+                    "confirm",
+                    Click("열 · 단위 · 날짜를 확인했습니다"),
+                    "2건 저장",
+                ));
+                add_detail("hub-table", true, table_steps);
+                let mut suggest_steps = Vec::new();
+                find(&mut suggest_steps);
+                suggest_steps.push(step(
+                    "suggest",
+                    Click("연결 제안…"),
+                    "산업 자동화 검토 기업 12",
+                ));
+                add_detail("hub-suggest", true, suggest_steps);
                 // A short window starts the tab below the fold, so each list
                 // is scrolled into view before it is checked.
                 let news = crate::stock_news_view::NEWS_TAB;

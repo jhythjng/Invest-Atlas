@@ -369,7 +369,7 @@ pub fn target_name(conn: &Connection, target: &Target) -> Result<String> {
 /// AI 검토용 묶음에 넣는 최대 글자 수. 넘으면 뒤쪽 자료는 제목만 남긴다.
 pub const BUNDLE_LIMIT: usize = 60_000;
 
-fn body(conn: &Connection, item: &Item) -> Result<String> {
+pub(crate) fn body(conn: &Connection, item: &Item) -> Result<String> {
     let sql = match item.kind {
         ItemKind::Intel => "SELECT coalesce(saved_body,body) FROM intel_report WHERE id=?1",
         ItemKind::Library => "SELECT analysis FROM research_reports WHERE id=?1",

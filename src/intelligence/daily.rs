@@ -52,6 +52,8 @@ pub(super) struct Daily {
     edit_focus: bool,
     edit_preview: viewer::DraftPreview,
     origin_edit: Option<(String, crate::hub::store::Origin)>,
+    /// 미리보기 초안 한 건의 연결 제안(초안 ID, 체크 상태와 함께). 읽는 중이면 `None`.
+    suggest: Option<(String, Option<crate::hub::suggest::Checked>)>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1005,6 +1007,8 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
                 .add_enabled(!busy, egui::Button::new("되돌리기"))
                 .clicked();
     });
+    let row_id = row.id.clone();
+    link_suggestions(a, d, &row_id, ui);
     ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
     if reset {
         d.origin_edit = Some((row.id.clone(), fresh));
@@ -1028,6 +1032,54 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
                 d.info = "출처를 고쳤습니다. 저장하면 함께 기록됩니다.".into();
             },
         );
+    }
+}
+
+/// 가져오기 미리보기의 연결 제안. 글에서 찾은 종목 · 기업 중 체크한 것만 자료 허브에 연결한다.
+fn link_suggestions(a: &Atlas, d: &mut Daily, id: &str, ui: &mut egui::Ui) {
+    use crate::hub::{items::ItemKind, suggest, tools};
+    if d.suggest.as_ref().is_none_or(|(current, _)| current != id) {
+        d.suggest = Some((id.to_owned(), None));
+        let id = id.to_owned();
+        let wanted = id.clone();
+        library::job(
+            a,
+            move |db| Ok(suggest::for_item(&db.conn, ItemKind::Intel, &id).unwrap_or_default()),
+            move |a, list| {
+                if let Some((current, slot)) = a.intelligence.daily.suggest.as_mut() {
+                    if *current == wanted {
+                        *slot = Some(list.into_iter().map(|s| (s, false)).collect());
+                    }
+                }
+            },
+        );
+    }
+    let busy = d.busy;
+    let Some((_, Some(list))) = d.suggest.as_mut() else {
+        return;
+    };
+    if list.is_empty() {
+        return;
+    }
+    let mut connect = false;
+    egui::CollapsingHeader::new(format!("연결 제안 {}건", list.len()))
+        .id_salt("daily-link-suggestions")
+        .show(ui, |ui| {
+            ui.weak("글에서 찾은 종목 · 기업입니다. 자동으로 연결하지 않고, 체크한 것만 자료 허브에 연결합니다.");
+            connect = tools::suggestion_rows(ui, list, busy);
+        });
+    if connect {
+        let chosen = list
+            .iter()
+            .filter(|(_, c)| *c)
+            .map(|(s, _)| s.target.clone())
+            .collect::<Vec<_>>();
+        list.retain(|(_, c)| !*c);
+        tools::link_chosen(a, ItemKind::Intel, id.to_owned(), chosen, |a, count| {
+            a.hub.invalidate();
+            a.intelligence.daily.info =
+                format!("{count}건을 연결했습니다. 저장하면 자료 허브에 함께 보입니다.");
+        });
     }
 }
 

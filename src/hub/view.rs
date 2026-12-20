@@ -43,9 +43,19 @@ pub(crate) struct State {
     checks: Option<(usize, Vec<state::Pending>)>,
     /// 기록 한 건에 근거로 연결된 자료 중 반박된 것(기록 ID, 제목들).
     refuted: Option<(String, Vec<String>)>,
+    /// 행 메뉴 도구 창
+    pub(super) suggesting: Option<super::tools::Suggesting>,
+    pub(super) tabling: Option<super::tools::Tabling>,
 }
 
 impl State {
+    /// 지금 보고 있는 대상과 이름(표를 추적 지표로 보낼 때 연결할 종목).
+    pub(super) fn target_now(&self) -> Option<Target> {
+        self.target.clone()
+    }
+    pub(super) fn name_now(&self) -> String {
+        self.name.clone()
+    }
     /// 저장된 자료가 바뀌었을 때 다음 그리기에서 다시 읽게 한다.
     pub(crate) fn invalidate(&mut self) {
         self.loaded = None;
@@ -56,7 +66,7 @@ impl State {
     }
 }
 
-fn job<T: Send + 'static>(
+pub(super) fn job<T: Send + 'static>(
     a: &Atlas,
     work: impl FnOnce(&mut crate::database::Database) -> anyhow::Result<T> + Send + 'static,
     apply: impl FnOnce(&mut Atlas, T) + Send + 'static,
@@ -507,12 +517,15 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
                             if state::menu(a, ui, &item) {
                                 ui.close_menu();
                             }
+                            if super::tools::menu(a, ui, &item) {
+                                ui.close_menu();
+                            }
                             if item.manual && ui.button("연결 해제").clicked() {
                                 unlink = Some(item.clone());
                                 ui.close_menu();
                             }
                         });
-                        crate::ui_audit::mark(ui, &menu.response, "자료 메뉴", "button");
+                        crate::ui_audit::mark_scrolled(ui, &menu.response, "자료 메뉴", "button");
                         state::marks(ui, &item);
                         if !item.source_kind.is_empty() {
                             ui.label(
@@ -559,6 +572,7 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
         );
     }
     state::editor(a, ui.ctx());
+    super::tools::windows(a, ui.ctx());
     if more {
         a.hub.pages += 1;
     }
@@ -590,14 +604,15 @@ fn clip(text: &str, limit: usize) -> String {
 fn filters(a: &mut Atlas, ui: &mut egui::Ui) {
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
-        changed |= page_kit::search(
+        let search = page_kit::search(
             ui,
             &mut a.hub.filter.query,
             "제목 검색",
             egui::Id::new("hub-search"),
             560.,
-        )
-        .changed();
+        );
+        crate::ui_audit::mark_scrolled(ui, &search, "hub-search", "text_input");
+        changed |= search.changed();
         let kind = a.hub.filter.kind.map_or("모든 저장소", ItemKind::label);
         egui::ComboBox::from_id_salt("hub-kind")
             .selected_text(kind)
