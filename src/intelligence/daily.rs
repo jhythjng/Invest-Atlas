@@ -51,6 +51,7 @@ pub(super) struct Daily {
     history: Option<viewer::History>,
     edit_focus: bool,
     edit_preview: viewer::DraftPreview,
+    origin_edit: Option<(String, crate::hub::store::Origin)>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -849,7 +850,7 @@ fn staged(a: &mut Atlas, (batches, reading): (Vec<String>, Reading)) {
     d.info = if importing {
         String::new()
     } else {
-        "이미 저장된 리서치를 열었습니다.".into()
+        "이미 저장됨 · 같은 리서치를 다시 만들지 않고 저장된 글을 열었습니다.".into()
     };
     d.reader = Some(Reader {
         batches,
@@ -912,6 +913,114 @@ fn notice(d: &mut Daily, ui: &mut egui::Ui) {
             d.info.clear();
         }
         ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
+    }
+}
+
+/// 가져오기 미리보기의 출처 줄: 종류, 계정 또는 이름, AI 모델과 프롬프트, 게시일.
+fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
+    use crate::hub::store::{origin_of, source_label, SOURCE_KINDS};
+    let Some((row, data)) = r.current() else {
+        if r.reading.rows.len() > 1 {
+            ui.weak("출처를 확인하거나 고치려면 목록에서 글 하나를 고르세요.");
+        }
+        return;
+    };
+    if row.status != "draft" || !row.error.is_empty() {
+        return;
+    }
+    let fresh = origin_of(data).unwrap_or_default();
+    if d.origin_edit.as_ref().is_none_or(|(id, _)| id != &row.id) {
+        d.origin_edit = Some((row.id.clone(), fresh.clone()));
+    }
+    let estimate = data
+        .extra
+        .get("posted_estimate")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_owned();
+    let busy = d.busy;
+    let Some((_, edit)) = d.origin_edit.as_mut() else {
+        return;
+    };
+    let mut apply = false;
+    let mut reset = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.strong("출처");
+        egui::ComboBox::from_id_salt("hub-origin-kind")
+            .selected_text(if edit.kind.is_empty() {
+                "없음"
+            } else {
+                source_label(&edit.kind)
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut edit.kind, String::new(), "없음");
+                for (kind, label) in SOURCE_KINDS {
+                    ui.selectable_value(&mut edit.kind, kind.to_owned(), label);
+                }
+            });
+        ui.label(if edit.kind == "x" { "계정" } else { "이름" });
+        ui.add(
+            egui::TextEdit::singleline(&mut edit.handle)
+                .desired_width(150.0)
+                .hint_text(if edit.kind == "x" { "@계정" } else { "예: Claude" }),
+        );
+        if edit.kind == "ai" {
+            ui.label("모델");
+            ui.add(egui::TextEdit::singleline(&mut edit.model).desired_width(130.0));
+            ui.label("프롬프트");
+            ui.add(egui::TextEdit::singleline(&mut edit.prompt).desired_width(150.0));
+            ui.menu_button("목록", |ui| {
+                for (name, _) in super::view::PROMPTS {
+                    if ui.button(name).clicked() {
+                        edit.prompt = name.to_owned();
+                        ui.close_menu();
+                    }
+                }
+            });
+        }
+        ui.label("게시일");
+        ui.add(
+            egui::TextEdit::singleline(&mut edit.posted)
+                .desired_width(96.0)
+                .hint_text("YYYY-MM-DD"),
+        );
+        if !estimate.is_empty() && edit.posted.trim() == estimate {
+            ui.label(
+                egui::RichText::new("추정")
+                    .color(ui.visuals().warn_fg_color)
+                    .strong(),
+            )
+            .on_hover_text("게시물 번호로 계산한 날짜입니다. 실제와 다르면 고치세요.");
+        }
+        let changed = *edit != fresh;
+        apply = ui
+            .add_enabled(!busy && changed, egui::Button::new("출처 적용"))
+            .clicked();
+        reset = changed && ui.add_enabled(!busy, egui::Button::new("되돌리기")).clicked();
+    });
+    ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
+    if reset {
+        d.origin_edit = Some((row.id.clone(), fresh));
+    }
+    if apply {
+        let (id, origin) = d.origin_edit.clone().unwrap_or_default();
+        let batches = r.batches.clone();
+        request(
+            a,
+            d,
+            move |db| {
+                store::update_draft_origin(db, &id, &origin)?;
+                store::reading(&db.conn, &batches, None, false)
+            },
+            |a, reading| {
+                let d = &mut a.intelligence.daily;
+                d.origin_edit = None;
+                if let Some(r) = d.reader.as_mut() {
+                    r.reading = reading;
+                }
+                d.info = "출처를 고쳤습니다. 저장하면 함께 기록됩니다.".into();
+            },
+        );
     }
 }
 
@@ -1111,6 +1220,9 @@ fn read(a: &mut Atlas, d: &mut Daily, ui: &mut egui::Ui) {
     }
     if r.importing || !d.info.is_empty() {
         notice(d, ui);
+    }
+    if r.importing {
+        origin_bar(a, d, &r, ui);
     }
     if close {
         if !r.importing {

@@ -27,6 +27,7 @@ mod feeds_topics;
 mod feeds_view;
 mod font_settings;
 pub mod fonts;
+pub mod hub;
 pub mod integrations;
 mod kind_catalog;
 mod knowledge_links;

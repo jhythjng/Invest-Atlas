@@ -2049,7 +2049,7 @@ fn date_point(value: &str, number: f64) -> Option<(chrono::NaiveDate, Option<f64
         .map(|d| (d, Some(number)))
 }
 
-const PROMPTS:[(&str,&str);12]=[
+pub(super) const PROMPTS:[(&str,&str);12]=[
     ("글로벌 일간 종합","최근 글로벌 정책·금리·환율·원자재·주요 기업 변화를 확인하세요. 보유 여부에 관계없이 중요한 기회와 위험을 포함하세요."),
     ("국내외 기업 일간 업데이트","실적·공시·가이던스·경쟁·공급망의 신규 변화를 기업별로 분리하세요."),
     ("산업 심층","수요·공급, 단가, 재고, 증설과 생태계를 산업 계층별로 분석하세요."),

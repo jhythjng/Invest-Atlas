@@ -103,6 +103,22 @@ fn stage_inputs(
             continue;
         }
         let parsed = parse_source(&input, retry_discarded)?;
+        // 이미 저장한 X 게시물만 다시 붙여 넣었으면 새 행 없이 저장된 글을 연다.
+        if !parsed.reports.is_empty() {
+            let saved = parsed
+                .reports
+                .iter()
+                .map(|c| crate::hub::store::saved_x_batch(&tx, &c.research.report_id))
+                .collect::<Result<Vec<_>>>()?;
+            if saved.iter().all(Option::is_some) {
+                for batch in saved.into_iter().flatten() {
+                    if !batches.contains(&batch) {
+                        batches.push(batch);
+                    }
+                }
+                continue;
+            }
+        }
         count += parsed.reports.len();
         ensure!(
             count <= MAX_REPORTS,
@@ -127,6 +143,33 @@ fn stage_inputs(
     tx.commit()?;
     Ok(batches)
 }
+/// 저장 전 초안의 출처(종류, 계정, 모델, 프롬프트, 게시일)를 고친다.
+pub fn update_draft_origin(
+    db: &mut Database,
+    item: &str,
+    origin: &crate::hub::store::Origin,
+) -> Result<()> {
+    let tx = db
+        .conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let (state, error): (String, String) = tx.query_row(
+        "SELECT state,error FROM intel_report WHERE id=?1",
+        [item],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    ensure!(
+        state == "draft" && error.is_empty(),
+        "저장 전 리서치만 출처를 고칠 수 있습니다."
+    );
+    let mut data = load_research(&tx, item)?;
+    crate::hub::store::apply_origin(&mut data, origin);
+    data.validate()?;
+    write_draft(&tx, item, data, "")?;
+    log(&tx, item, "출처 수정", "")?;
+    tx.commit()?;
+    Ok(())
+}
+
 fn parse_source(input: &Input, daily: bool) -> Result<Parsed> {
     if daily {
         super::import::parse_daily(&input.text, input.json_only)
@@ -1488,6 +1531,7 @@ fn approve_items(
             library::register_pdf(tx, root, pdf)?;
         }
         ingest_relationships(tx, &id, &data)?;
+        crate::hub::store::record_intel_origin(tx, &id, &data)?;
         tx.execute(
             "UPDATE intel_report SET state='saved',saved_body=?2,pdf_hash=?3 WHERE id=?1",
             params![id, body, pdf_hash],

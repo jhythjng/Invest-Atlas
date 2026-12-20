@@ -44,6 +44,18 @@ fn parse_input(raw: &str, json_only: bool, whole_markdown: bool) -> Result<Parse
     } else {
         text
     };
+    if whole_markdown && language.is_empty() && crate::hub::xpost::looks_like_posts(text) {
+        let reports = crate::hub::xpost::research(text)
+            .into_iter()
+            .map(Candidate::from_research)
+            .collect::<Vec<_>>();
+        if !reports.is_empty() && reports.len() <= MAX_REPORTS {
+            return Ok(Parsed {
+                external_id: String::new(),
+                reports,
+            });
+        }
+    }
     let pieces = separate(text);
     let reports = if whole_markdown {
         vec![single_markdown(text, pieces)]

@@ -3,7 +3,7 @@ use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 pub struct Database {
     pub conn: Connection,
@@ -32,6 +32,7 @@ impl Database {
                 4 => "before-library-separation.sqlite3",
                 5 => "before-telegram-upgrade.sqlite3",
                 6 | 7 => "before-telegram-dashboard.sqlite3",
+                8 => "before-research-hub.sqlite3",
                 _ => "before-intelligence-upgrade.sqlite3",
             });
             if !path.try_exists()? {
@@ -64,7 +65,8 @@ impl Database {
         crate::library::migrate(conn)?;
         crate::intelligence::store::migrate(conn)?;
         crate::letters::migrate(conn)?;
-        crate::telegram::store::migrate(conn)
+        crate::telegram::store::migrate(conn)?;
+        crate::hub::store::migrate(conn)
     }
     pub fn integrity(&self) -> Result<()> {
         validate_connection(&self.conn)
