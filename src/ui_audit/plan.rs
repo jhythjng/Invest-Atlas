@@ -836,6 +836,18 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         step("back", Click("이전 화면"), "저장된 리서치"),
                     ],
                 );
+                // 검증 필요 카드: 판정하지 않은 X 출처 자료 한 건.
+                add_detail(
+                    "verification-card",
+                    false,
+                    vec![
+                        step("open", Open(View::Main(Page::Dashboard)), "연구 데스크"),
+                        // Leftover wheel motion carries a scroll step past the
+                        // card on short screens; a click scrolls to the button
+                        // and waits for a still page.
+                        step("hub", Click("자료 허브"), "대상을 고르세요"),
+                    ],
+                );
                 add_detail(
                     "navigation",
                     false,
@@ -1050,6 +1062,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                     (crate::stock_news_view::NEWS_TAB, "news-foreign"),
                     (crate::stock_news_view::FILINGS_TAB, "filings-foreign"),
                     (crate::stock_news_view::REPORTS_TAB, "reports-foreign"),
+                    (crate::hub::view::STOCK_TAB, "hub"),
                 ] {
                     // A short window scrolls the board tabs past the header,
                     // so those tabs are checked by their own label.
@@ -1064,6 +1077,9 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         crate::stock_news_view::REPORTS_TAB => {
                             "해외 종목 리포트는 아직 받지 않습니다"
                         }
+                        // The hub list of the audit stock; its synthetic X post
+                        // is dated 2024 and sits below the newer records.
+                        crate::hub::view::STOCK_TAB => "AI 검토용 복사",
                         _ => "가온소재",
                     };
                     add_detail(
@@ -2227,6 +2243,25 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                 );
                 // 승인 대기 자료 and the tools share 연구 도구; its way back
                 // and the tab 글로벌 인텔리전스 both lead to 일간 리서치.
+                // 자료 허브: 대상 고르기, 산업 · 주제, 출처별 기록.
+                add_detail(
+                    "research-hub",
+                    true,
+                    vec![
+                        step(
+                            "start",
+                            Open(View::Main(Page::Intelligence)),
+                            "저장된 리서치",
+                        ),
+                        step("menu", Click("더보기"), "연구 도구"),
+                        step("tools", Click("연구 도구"), "자료 허브"),
+                        step("hub", Click("자료 허브"), "대상을 고르세요"),
+                        step("topics", Click("산업 · 주제"), "출처별 기록"),
+                        step("sources", Click("출처별 기록"), "표본이 적음"),
+                        step("companies", Click("기업"), "출처별 기록"),
+                        step("back", Click("‹ 일간 리서치"), "저장된 리서치"),
+                    ],
+                );
                 add_detail(
                     "research-tools",
                     true,

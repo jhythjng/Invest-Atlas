@@ -9,7 +9,7 @@
 | 완료 | [문서 중심 작업 공간 0.20.0](docs/archive/checkpoints/STUDIO-0.20.0.md) | Windows 실기기와 배율 검증은 아래 계획으로 이어간다. |
 | 완료 | [글로벌 인텔리전스 사용성 0.18.0](docs/archive/checkpoints/STUDIO-0.18.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
 | 완료 | [글로벌 투자 인텔리전스 0.17.0](docs/archive/checkpoints/STUDIO-0.17.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
-| 진행 | [리서치 허브](#리서치-허브) | Phase 2(종목 · 주제 허브)부터 이어간다. |
+| 완료 | [리서치 허브](#리서치-허브) | Windows 실기에서 X 붙여넣기 · 허브 · 검증 표시를 확인한다. |
 | 완료 | [내장 블로그 목록 제거](#내장-블로그-목록-제거) | 저장소 공개 전 정리. 이력 정리 뒤 CI가 다시 도는지 확인한다. |
 | 완료 | [본문 화면 재통일 (리서치 라이브러리 · 수집함)](#본문-화면-재통일-리서치-라이브러리--수집함) | Windows 4K 실기기에서 글로벌 · 텔레그램 · 보관함 · 매크로 분석글 · 증권사 리포트를 차례로 열어 본문 시작 자리와 제목 위 표시가 같은지, WebView2 본문도 같은 자리인지 확인한다. |
 | 완료 | [목록 화면 통일](#목록-화면-통일) | Windows 실기기에서 한글 입력기로 각 목록 검색 칸에 조합 중 글자를 넣을 때 옆의 × · 필터가 움직이지 않는지, 리포트 보관함의 보기 · 정렬 메뉴가 좁은 창(1260)에서 한 줄에 들어가는지 확인한다. |
@@ -35,11 +35,11 @@
 
 ## 리서치 허브
 
-- **상태**: 진행 · 2026-12-20. 사용자 요청: 구현 지시서(리서치 허브) 끝까지 작업. 지시서의 단계별 승인 대기는 "끝까지 작업"을 승인으로 보고 권장안으로 진행한다([감사 10절](docs/hub/AUDIT.md#10-결정-사항과-권장안)).
-- **설계**: Phase 0 감사는 [docs/hub/AUDIT.md](docs/hub/AUDIT.md). 허브 표 6개를 스키마 버전 9 하나로 추가(`src/hub/store.rs`). Phase 1: 붙여 넣은 텍스트가 X 게시물 주소를 담은 짧은 글이면(머리말 · 제목 없음) `src/hub/xpost.rs`가 계정별 초안(`external_id=x:<번호>`, 게시일은 Snowflake 추정)으로 바꾸고, 이미 저장한 게시물만이면 새 행 없이 저장된 글을 연다. 저장할 때 `hub_item_origin`에 출처를 같은 트랜잭션으로 남긴다. 미리보기에 출처 줄(종류 · 계정 · 모델 · 프롬프트 · 게시일 · 추정 표시).
-- **바꾼 파일**: `src/hub/`, `src/database.rs`, `src/lib.rs`, `src/intelligence/{import,store,daily,view}.rs`, `tests/research_hub.rs`, `docs/hub/AUDIT.md`.
-- **검증**: (직접 실행, 2026-12-20) `cargo test --locked --test research_hub`(3건)와 `hub::` 단위 테스트(6건) 통과. 전체 검사는 미실행.
-- **다음 한 단계**: Phase 2 종목 · 주제 허브.
+- **상태**: 완료(Phase 0~3, Phase 4 일부) · 2026-12-20. 사용자 요청: 구현 지시서(리서치 허브) 끝까지 작업. 지시서의 단계별 승인 대기는 "끝까지 작업"을 승인으로 보고 권장안으로 진행한다([감사 10절](docs/hub/AUDIT.md#10-결정-사항과-권장안)).
+- **설계**: Phase 0 감사는 [docs/hub/AUDIT.md](docs/hub/AUDIT.md). 허브 표 6개를 스키마 버전 9 하나로 추가(`src/hub/store.rs`). Phase 1: X 게시물 붙여넣기 → 계정별 초안(`x:<번호>`, Snowflake 추정 게시일), 저장된 게시물 재붙여넣기는 새 행 없이 열기, 저장 때 `hub_item_origin` 기록, 미리보기 출처 줄. Phase 2: 종목 화면 **모든 자료** 탭(15), 연구 도구 **자료 허브** 탭(기업 · 산업 주제 · 출처별 기록), 수동 연결 `hub_link`, 주제 짝 `hub_topic_map`. Phase 3: `hub_item_state` · 이력, 행 표시(글자+색), 데스크 **검증 필요** 카드, 출처별 판정 건수(5건 미만 표본이 적음), 반박 자료 흐림 · 숨김, 기록 위 **근거 반박됨**. Phase 4: **AI 검토용 복사**만 했다. 표 → 추적 지표, 링크 제안($TICKER)은 하지 않았다(선택 항목).
+- **바꾼 파일**: `src/hub/`(신규), `src/database.rs`, `src/lib.rs`, `src/app.rs`, `src/intelligence/{import,store,daily,view,mod}.rs`, `src/research_view.rs`, `src/research_desk.rs`, `src/ui.rs`, `src/ui_audit/{plan,fixtures}.rs`, `tests/research_hub.rs`, 문서(CHANGELOG · README · docs/USER_MANUAL.md · ARCHITECTURE · DESIGN · docs/hub/AUDIT.md).
+- **검증**: (직접 실행, 2026-12-20) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과(`research_hub` 7건, 라이브러리 단위 315건 포함). 10,000건 첫 쪽 디버그 빌드 47 ms(종목) · 28 ms(주제). UI 감사 desk · watchlist · global을 900×600 라이트, 1440×900 · 2560×1440 · 3840×2160 다크로 실행: 새 시나리오(watchlist-hub, global-research-hub, desk-verification-card) 모두 통과, 남은 실패는 기존과 같은 desk-improvement-note(전 크기)와 900×600의 global-post-delete-undo뿐. 버전 7 DB를 다시 여는 기존 텔레그램 업그레이드 테스트가 허브 표 재생성으로 실패해 스키마를 `IF NOT EXISTS`로 고쳤다. Windows 실기 실행은 미실행.
+- **다음 한 단계**: Windows 실기에서 X 링크 붙여넣기 → 저장 → 종목 **모든 자료** 탭 → 검증 상태 바꾸기를 확인한다. 선택 항목(표 → 추적 지표, $TICKER 링크 제안)은 사용자 결정 후 진행.
 
 ## 내장 블로그 목록 제거
 

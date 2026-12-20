@@ -365,3 +365,70 @@ pub fn target_name(conn: &Connection, target: &Target) -> Result<String> {
         Target::Topic(path) => path.clone(),
     })
 }
+
+/// AI 검토용 묶음에 넣는 최대 글자 수. 넘으면 뒤쪽 자료는 제목만 남긴다.
+pub const BUNDLE_LIMIT: usize = 60_000;
+
+fn body(conn: &Connection, item: &Item) -> Result<String> {
+    let sql = match item.kind {
+        ItemKind::Intel => "SELECT coalesce(saved_body,body) FROM intel_report WHERE id=?1",
+        ItemKind::Library => "SELECT analysis FROM research_reports WHERE id=?1",
+        ItemKind::Document => "SELECT body FROM documents WHERE id=?1",
+        ItemKind::Telegram => "SELECT markdown FROM telegram_entries WHERE id=?1",
+    };
+    Ok(conn
+        .query_row(sql, [&item.id], |r| r.get::<_, String>(0))
+        .optional()?
+        .unwrap_or_default())
+}
+
+/// 고른 자료를 AI에게 붙여 넣을 Markdown 한 편으로 묶는다. 전송은 하지 않는다.
+pub fn bundle(conn: &Connection, name: &str, rows: &[Item]) -> Result<String> {
+    use std::fmt::Write;
+    let mut text = format!(
+        "# {name} · 자료 검토 묶음\n\n아래 자료 {}건의 사실 · 추정 · 의견을 구분하고, 서로 맞지 않는 주장과 확인이 필요한 근거를 짚어 주세요.\n",
+        rows.len()
+    );
+    let mut cut = 0;
+    for (index, item) in rows.iter().enumerate() {
+        let state = super::state::label(&super::state::VERIFICATIONS, &item.verification);
+        let mut entry = format!(
+            "\n---\n\n## {}. {}\n\n- 저장소: {}\n- 날짜: {}\n- 검증: {}\n",
+            index + 1,
+            item.title.replace(['\r', '\n'], " "),
+            item.kind.label(),
+            if item.date.is_empty() {
+                "-"
+            } else {
+                &item.date
+            },
+            state
+        );
+        if !item.source_kind.is_empty() {
+            let _ = writeln!(
+                entry,
+                "- 출처: {}",
+                super::store::source_label(&item.source_kind)
+            );
+        }
+        let content = body(conn, item)?;
+        if text.len() + entry.len() + content.len() > BUNDLE_LIMIT {
+            cut += 1;
+            text.push_str(&entry);
+            text.push_str("\n(본문은 길이 제한으로 생략)\n");
+            continue;
+        }
+        text.push_str(&entry);
+        text.push('\n');
+        text.push_str(content.trim());
+        text.push('\n');
+    }
+    if cut > 0 {
+        let _ = write!(
+            text,
+            "\n---\n\n길이 제한({} 글자)으로 {cut}건은 본문을 뺐습니다.\n",
+            BUNDLE_LIMIT
+        );
+    }
+    Ok(text)
+}

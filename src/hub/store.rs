@@ -26,7 +26,7 @@ pub fn source_label(kind: &str) -> &'static str {
 }
 
 const SCHEMA: &str = "
-CREATE TABLE hub_source(
+CREATE TABLE IF NOT EXISTS hub_source(
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK(kind IN ('ai','x','news','broker','blog','telegram','self','other')),
   handle TEXT NOT NULL DEFAULT '',
@@ -36,8 +36,8 @@ CREATE TABLE hub_source(
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
-CREATE UNIQUE INDEX hub_source_identity ON hub_source(kind,lower(handle));
-CREATE TABLE hub_item_origin(
+CREATE UNIQUE INDEX IF NOT EXISTS hub_source_identity ON hub_source(kind,lower(handle));
+CREATE TABLE IF NOT EXISTS hub_item_origin(
   item_kind TEXT NOT NULL CHECK(item_kind IN ('intel','library','document','telegram')),
   item_id TEXT NOT NULL,
   source TEXT REFERENCES hub_source(id) ON DELETE SET NULL,
@@ -50,8 +50,8 @@ CREATE TABLE hub_item_origin(
   created TEXT NOT NULL,
   PRIMARY KEY(item_kind,item_id)
 );
-CREATE INDEX hub_origin_source ON hub_item_origin(source,posted DESC);
-CREATE TABLE hub_link(
+CREATE INDEX IF NOT EXISTS hub_origin_source ON hub_item_origin(source,posted DESC);
+CREATE TABLE IF NOT EXISTS hub_link(
   item_kind TEXT NOT NULL CHECK(item_kind IN ('intel','library','document','telegram')),
   item_id TEXT NOT NULL,
   target_kind TEXT NOT NULL CHECK(target_kind IN ('stock','company','topic')),
@@ -59,15 +59,15 @@ CREATE TABLE hub_link(
   created TEXT NOT NULL,
   PRIMARY KEY(item_kind,item_id,target_kind,target)
 );
-CREATE INDEX hub_link_target ON hub_link(target_kind,target,item_kind,item_id);
-CREATE TABLE hub_topic_map(
+CREATE INDEX IF NOT EXISTS hub_link_target ON hub_link(target_kind,target,item_kind,item_id);
+CREATE TABLE IF NOT EXISTS hub_topic_map(
   path TEXT NOT NULL COLLATE NOCASE REFERENCES intel_industry(path) ON UPDATE CASCADE ON DELETE CASCADE,
   entity TEXT NOT NULL REFERENCES research_entities(id) ON DELETE CASCADE,
   created TEXT NOT NULL,
   PRIMARY KEY(path,entity)
 );
-CREATE INDEX hub_topic_entity ON hub_topic_map(entity,path);
-CREATE TABLE hub_item_state(
+CREATE INDEX IF NOT EXISTS hub_topic_entity ON hub_topic_map(entity,path);
+CREATE TABLE IF NOT EXISTS hub_item_state(
   item_kind TEXT NOT NULL CHECK(item_kind IN ('intel','library','document','telegram')),
   item_id TEXT NOT NULL,
   verification TEXT NOT NULL DEFAULT 'unverified'
@@ -78,8 +78,8 @@ CREATE TABLE hub_item_state(
   updated TEXT NOT NULL,
   PRIMARY KEY(item_kind,item_id)
 );
-CREATE INDEX hub_state_verification ON hub_item_state(verification,updated DESC);
-CREATE TABLE hub_state_history(
+CREATE INDEX IF NOT EXISTS hub_state_verification ON hub_item_state(verification,updated DESC);
+CREATE TABLE IF NOT EXISTS hub_state_history(
   id INTEGER PRIMARY KEY,
   item_kind TEXT NOT NULL,
   item_id TEXT NOT NULL,
@@ -88,7 +88,7 @@ CREATE TABLE hub_state_history(
   after TEXT NOT NULL,
   at TEXT NOT NULL
 );
-CREATE INDEX hub_state_history_item ON hub_state_history(item_kind,item_id,id);
+CREATE INDEX IF NOT EXISTS hub_state_history_item ON hub_state_history(item_kind,item_id,id);
 ";
 
 /// 버전 8 → 9. 새 표만 만들고 기존 행은 건드리지 않는다.

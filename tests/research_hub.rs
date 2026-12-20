@@ -84,9 +84,11 @@ fn migration_to_hub_keeps_existing_rows_and_runs_once() -> Result<()> {
     let root = tempfile::tempdir()?;
     {
         let mut db = Database::open(root.path())?;
-        let mut stock = Stock::default();
-        stock.name = "가상전자".into();
-        stock.ticker = "000001".into();
+        let stock = Stock {
+            name: "가상전자".into(),
+            ticker: "000001".into(),
+            ..Default::default()
+        };
         db.save_stock(&stock)?;
         let mut doc = Document::new(Kind::Industry);
         doc.title = "가상 산업 메모".into();
@@ -275,10 +277,12 @@ mod hub_lists {
     };
 
     fn stock(db: &mut Database, name: &str, ticker: &str) -> Result<String> {
-        let mut stock = Stock::default();
-        stock.name = name.into();
-        stock.ticker = ticker.into();
-        stock.exchange = "KRX".into();
+        let stock = Stock {
+            name: name.into(),
+            ticker: ticker.into(),
+            exchange: "KRX".into(),
+            ..Default::default()
+        };
         db.save_stock(&stock)?;
         Ok(stock.id)
     }
@@ -467,10 +471,12 @@ mod hub_lists {
             state::get(&db.conn, ItemKind::Intel, &item)?,
             ItemState::default()
         );
-        let mut next = ItemState::default();
-        next.verification = "refuted".into();
-        next.stance = "bull".into();
-        next.note = "공급 계약 공시와 다름".into();
+        let next = ItemState {
+            verification: "refuted".into(),
+            stance: "bull".into(),
+            note: "공급 계약 공시와 다름".into(),
+            ..Default::default()
+        };
         assert!(state::set(&mut db.conn, ItemKind::Intel, &item, &next)?);
         assert!(!state::set(&mut db.conn, ItemKind::Intel, &item, &next)?);
         assert_eq!(state::history(&db.conn, ItemKind::Intel, &item)?.len(), 3);
@@ -644,4 +650,37 @@ mod hub_lists {
         }
         Ok(())
     }
+}
+
+#[test]
+fn review_bundle_is_markdown_with_a_cap() -> Result<()> {
+    use investment_atlas::hub::items::{self, Filter, Target};
+    let root = tempfile::tempdir()?;
+    let mut db = Database::open(root.path())?;
+    let batches = paste(
+        &mut db,
+        "---\ntitle: 짧은 메모\nprovider: Claude\nindustries: [\"반도체/메모리\"]\n---\n짧은 본문",
+    )?;
+    let items_saved = drafts(&db, &batches)?;
+    approve(&mut db, items_saved)?;
+    let long = format!(
+        "---\ntitle: 긴 메모\nindustries: [\"반도체/메모리\"]\n---\n{}",
+        "가".repeat(items::BUNDLE_LIMIT)
+    );
+    let batches = paste(&mut db, &long)?;
+    let items_saved = drafts(&db, &batches)?;
+    approve(&mut db, items_saved)?;
+    let page = items::page(
+        &db.conn,
+        &Target::Topic("반도체".into()),
+        &Filter::default(),
+        0,
+    )?;
+    assert_eq!(page.total, 2);
+    let text = items::bundle(&db.conn, "반도체", &page.items)?;
+    assert!(text.starts_with("# 반도체 · 자료 검토 묶음"));
+    assert!(text.contains("짧은 본문"));
+    assert!(text.contains("1건은 본문을 뺐습니다"));
+    assert!(text.len() < items::BUNDLE_LIMIT + 2_000);
+    Ok(())
 }

@@ -299,7 +299,7 @@ pub(crate) fn desk_card(a: &mut Atlas, ui: &mut egui::Ui) -> bool {
             page_kit::chip(ui, &format!("{total}건"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let response = ui.button("자료 허브");
-                crate::ui_audit::mark(ui, &response, "자료 허브", "button");
+                crate::ui_audit::mark_scrolled(ui, &response, "자료 허브", "button");
                 all = response.clicked();
             });
         });
@@ -417,12 +417,18 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
     let mut more = false;
     let mut unlink = None;
     let mut toggle_linking = false;
+    let mut copy_bundle = false;
     let (linking, loading) = (a.hub.linking, a.hub.loading);
     page_kit::list(
         ui,
         title,
         count.as_deref(),
         |ui| {
+            let copy = ui
+                .add_enabled(!loading, egui::Button::new("AI 검토용 복사"))
+                .on_hover_text("지금 목록의 자료를 Markdown 한 편으로 묶어 클립보드에 복사합니다. 아무 곳에도 보내지 않습니다.");
+            crate::ui_audit::mark(ui, &copy, "AI 검토용 복사", "button");
+            copy_bundle = copy.clicked();
             let label = if linking {
                 "연결 닫기"
             } else {
@@ -535,6 +541,22 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
     );
     if toggle_linking {
         a.hub.linking = !a.hub.linking;
+    }
+    if copy_bundle && !a.hub.page.items.is_empty() {
+        let (name, rows) = (a.hub.name.clone(), a.hub.page.items.clone());
+        let ctx = ui.ctx().clone();
+        job(
+            a,
+            move |db| items::bundle(&db.conn, &name, &rows),
+            move |a, text| {
+                let count = a.hub.page.items.len();
+                ctx.copy_text(text);
+                a.hub.info = format!(
+                    "자료 {count}건을 Markdown으로 복사했습니다. 길면 뒤쪽 본문은 빠집니다({}자 제한).",
+                    items::BUNDLE_LIMIT
+                );
+            },
+        );
     }
     state::editor(a, ui.ctx());
     if more {

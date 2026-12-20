@@ -69,6 +69,14 @@ SQLite `atlas.sqlite3`는 WAL, `synchronous=FULL`, 외래 키를 사용한다. �
 
 `telegram/feed/input.rs`가 Telegram Desktop 내보내기와 원문 보관 JSON을 게시물 모델로 정규화한다. `import.rs`는 파일 해시, 채널·메시지 복합 키, 수정 이력과 첨부 경로 검증을 처리하며 파일 단위 트랜잭션을 사용한다. DB에는 UTC 초를 저장하고, 서울 날짜 경계는 화면과 내보내기가 같은 `time.rs`를 사용한다. `query.rs`는 trigram FTS5, 짧은 검색어와 기존 기업 별칭을 조회한다. `export.rs`는 JSON을 순차 쓰고 AI 목적의 권한을 확인한다. `ai.rs`는 실행 직전에 권한을 다시 확인하고 OpenAI 호환 응답을 기존 Markdown으로 남긴다. [스키마](src/telegram/feed/schema.sql) · [사용자 안내](docs/telegram/MANUAL.md)
 
+## 리서치 허브
+
+- 모듈: `src/hub/`. `xpost`(X 주소 해석 · Snowflake 게시 시각), `store`(스키마 9 이전 작업, 출처 · 자료 출처), `items`(저장소별 어댑터 질의와 목록 쪽 · 수동 연결 · 주제 짝 · AI 검토 묶음), `state`(검증 상태 · 이력 · 출처별 집계 · 근거 반박), `view`(종목 탭 · 연구 도구 탭 · 데스크 카드).
+- 표(스키마 9, 추가만): `hub_source`(종류+소문자 계정 고유), `hub_item_origin`(`item_kind,item_id` 기본키), `hub_link`(대상 종류 stock · company · topic), `hub_topic_map`(`intel_industry.path` ↔ `research_entities.id`, 경로 이름 바꾸기와 삭제를 따라감), `hub_item_state`, `hub_state_history`. `item_kind`는 intel · library · document · telegram이고 외래키가 없는 다형 참조다. 자료는 소프트 삭제만 있어 행이 남으며, 목록 질의가 각 저장소의 삭제 · 상태 열로 거른다.
+- X 가져오기는 기존 경로 그대로다: `import::parse_input`(일간 리서치, 머리말 · 제목 없음)이 `xpost::research`로 계정별 `Research`(`report_id=x:<번호>`)를 만들고, `store::stage_inputs`는 모든 후보가 이미 저장된 `x:` 번호면 새 원문 행 없이 저장된 묶음을 돌려준다. 출처는 `approve_items`의 같은 트랜잭션에서 `hub::store::record_intel_origin`이 쓴다.
+- 목록은 `library::view::job`으로 DB 작업 스레드에서 읽고, 세대 번호로 늦게 온 결과를 버린다. 연구 도구는 그리는 동안 상태를 빌려 쓰므로 자료 열기는 `hub::view::flush`에서 그린 뒤에 한다.
+- 성능: 합성 10,000건에서 종목 · 주제 첫 쪽(60건)이 디버그 빌드 기준 50 ms 안팎(`tests/research_hub.rs`). 종목 역조회는 모두 기존 인덱스를 쓴다.
+
 ## 리포트 렌더링과 저장
 
 1. `library/view.rs`가 리포트와 노트 이미지를 불러와 `library/rich_report.rs`의 세션에 넘긴다. `tiny_http`가 임의의 루프백 포트와 세션 경로에서 내장 자산 및 리포트 데이터를 제공한다. `build.rs`가 `assets/rich-report/`를 실행 파일에 포함한다. [세션](src/library/rich_report.rs) · [자산 포함](build.rs)

@@ -265,6 +265,28 @@ pub(super) fn seed(db: &mut Database) -> Result<Fixtures> {
         }],
     )?;
     store::save_reading(db, &daily)?;
+    // 리서치 허브: 합성 X 게시물 한 건을 종목에 직접 연결한다.
+    let posts = store::stage_daily(
+        db,
+        vec![Input {
+            name: "합성 X 게시물".into(),
+            text: "합성 공급망 점검 메모\nhttps://x.com/atlas_sample/status/1741610183685046272"
+                .into(),
+            json_only: false,
+        }],
+    )?;
+    store::save_reading(db, &posts)?;
+    let post: String = db.conn.query_row(
+        "SELECT id FROM intel_report WHERE external_id='x:1741610183685046272'",
+        [],
+        |r| r.get(0),
+    )?;
+    crate::hub::items::link(
+        &db.conn,
+        crate::hub::items::ItemKind::Intel,
+        &post,
+        &crate::hub::items::Target::Stock(stock.id.clone()),
+    )?;
     let mut prefs = Preferences::default();
     prefs.library.mode = 1;
     prefs.pinned.push(stock.id.clone());
