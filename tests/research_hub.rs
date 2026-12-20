@@ -28,7 +28,11 @@ fn paste(db: &mut Database, text: &str) -> Result<Vec<String>> {
 fn drafts(db: &Database, batches: &[String]) -> Result<Vec<(String, Option<PathBuf>)>> {
     let mut items = Vec::new();
     for batch in batches {
-        items.extend(batch_drafts(&db.conn, batch)?.into_iter().map(|id| (id, None)));
+        items.extend(
+            batch_drafts(&db.conn, batch)?
+                .into_iter()
+                .map(|id| (id, None)),
+        );
     }
     Ok(items)
 }
@@ -88,7 +92,10 @@ fn migration_to_hub_keeps_existing_rows_and_runs_once() -> Result<()> {
         doc.title = "가상 산업 메모".into();
         doc.body = "본문".into();
         db.save_document(&doc, "테스트")?;
-        let batches = paste(&mut db, "---\ntitle: 가상 리서치\nprovider: Claude\n---\n본문")?;
+        let batches = paste(
+            &mut db,
+            "---\ntitle: 가상 리서치\nprovider: Claude\n---\n본문",
+        )?;
         let items = drafts(&db, &batches)?;
         approve(&mut db, items)?;
         // 버전 8 데이터로 되돌린다.
@@ -125,7 +132,10 @@ fn migration_to_hub_keeps_existing_rows_and_runs_once() -> Result<()> {
     // 다시 열어도 이전 작업은 한 번만 기록된다.
     let db = Database::open(root.path())?;
     assert_eq!(
-        count(&db, "SELECT count(*) FROM schema_migrations WHERE version=9")?,
+        count(
+            &db,
+            "SELECT count(*) FROM schema_migrations WHERE version=9"
+        )?,
         1
     );
     assert_eq!(content_hash(&db)?, before);
@@ -149,7 +159,10 @@ fn x_posts_become_drafts_with_origin_and_never_duplicate() -> Result<()> {
     assert_eq!(detail_first.research.report_id, "x:1741610183685046272");
     assert_eq!(detail_first.research.provider, "X @alpha_desk");
     assert_eq!(detail_first.research.published_at, "2024-01-01");
-    assert!(detail_first.research.body.contains("?s=20"), "원문은 그대로 둔다");
+    assert!(
+        detail_first.research.body.contains("?s=20"),
+        "원문은 그대로 둔다"
+    );
     let saved = approve(&mut db, items)?;
     assert_eq!(saved.saved.len(), 2);
 
@@ -157,7 +170,16 @@ fn x_posts_become_drafts_with_origin_and_never_duplicate() -> Result<()> {
         "SELECT s.kind,s.handle,o.url,o.external_id,o.posted,o.posted_estimated
          FROM hub_item_origin o JOIN hub_source s ON s.id=o.source WHERE o.item_id=?1",
         [&saved.saved[0]],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+        |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        },
     )?;
     assert_eq!(
         origin,
@@ -184,7 +206,10 @@ fn x_posts_become_drafts_with_origin_and_never_duplicate() -> Result<()> {
     assert_eq!(other, batches);
     assert_eq!(count(&db, "SELECT count(*) FROM intel_report")?, reports);
     assert_eq!(count(&db, "SELECT count(*) FROM intel_source")?, sources);
-    assert_eq!(count(&db, "SELECT count(*) FROM hub_source WHERE kind='x'")?, 2);
+    assert_eq!(
+        count(&db, "SELECT count(*) FROM hub_source WHERE kind='x'")?,
+        2
+    );
 
     // 새 게시물이 섞이면 새 초안만 저장 대상이 된다.
     let mixed = paste(

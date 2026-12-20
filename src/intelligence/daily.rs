@@ -962,7 +962,11 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
         ui.add(
             egui::TextEdit::singleline(&mut edit.handle)
                 .desired_width(150.0)
-                .hint_text(if edit.kind == "x" { "@계정" } else { "예: Claude" }),
+                .hint_text(if edit.kind == "x" {
+                    "@계정"
+                } else {
+                    "예: Claude"
+                }),
         );
         if edit.kind == "ai" {
             ui.label("모델");
@@ -996,7 +1000,10 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
         apply = ui
             .add_enabled(!busy && changed, egui::Button::new("출처 적용"))
             .clicked();
-        reset = changed && ui.add_enabled(!busy, egui::Button::new("되돌리기")).clicked();
+        reset = changed
+            && ui
+                .add_enabled(!busy, egui::Button::new("되돌리기"))
+                .clicked();
     });
     ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
     if reset {

@@ -124,7 +124,9 @@ pub fn posted_at(id: u64) -> Option<DateTime<FixedOffset>> {
     if id <= LAST_SEQUENTIAL_ID {
         return None;
     }
-    let ms = i64::try_from(id >> 22).ok()?.checked_add(TWITTER_EPOCH_MS)?;
+    let ms = i64::try_from(id >> 22)
+        .ok()?
+        .checked_add(TWITTER_EPOCH_MS)?;
     let utc = DateTime::from_timestamp_millis(ms)?;
     Some(utc.with_timezone(&FixedOffset::east_opt(9 * 3600)?))
 }
@@ -214,8 +216,7 @@ fn segments(text: &str) -> Vec<Segment> {
         let handle = segment.urls[0].handle.to_ascii_lowercase();
         match merged.last_mut() {
             Some(previous)
-                if !handle.is_empty()
-                    && previous.urls[0].handle.eq_ignore_ascii_case(&handle) =>
+                if !handle.is_empty() && previous.urls[0].handle.eq_ignore_ascii_case(&handle) =>
             {
                 previous.urls.extend(segment.urls);
                 previous.lines.extend(segment.lines);
@@ -289,8 +290,12 @@ pub fn research(text: &str) -> Vec<Research> {
                 body: segment.lines.join("\n").trim().to_owned(),
                 ..Research::default()
             };
-            research.extra.insert("x_url".into(), json!(first.canonical()));
-            research.extra.insert("x_handle".into(), json!(first.handle));
+            research
+                .extra
+                .insert("x_url".into(), json!(first.canonical()));
+            research
+                .extra
+                .insert("x_handle".into(), json!(first.handle));
             research.extra.insert(
                 "x_ids".into(),
                 Value::Array(ids.iter().map(|id| json!(id.to_string())).collect()),
