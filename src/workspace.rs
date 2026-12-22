@@ -949,6 +949,11 @@ pub fn keyboard(a: &mut Atlas, ctx: &egui::Context) {
         if idx == crate::improvement_notes_view::SHORTCUT {
             continue;
         }
+        // Without a record open there is nothing for this to save; the page
+        // whose own editor is open takes Ctrl+S itself.
+        if idx == 2 && a.editor.is_none() {
+            continue;
+        }
         let Some((m, k)) = parse_key(chord) else {
             continue;
         };
@@ -3045,7 +3050,7 @@ pub(crate) mod tests {
         for label in [
             "리서치 라이브러리",
             "매크로",
-            "산업",
+            "산업 테마",
             "증권사 리포트",
             "리포트 보관함",
         ] {
@@ -3068,7 +3073,7 @@ pub(crate) mod tests {
         assert_eq!(a.prefs.page, Page::Library);
         assert_eq!(Section::current(&a), Some(Section::Archive));
         // The archive keeps the library's tabs in the top bar.
-        press(&ctx, &mut a, "산업", bar);
+        press(&ctx, &mut a, "산업 테마", bar);
         assert_eq!(a.prefs.page, Page::Research);
         assert_eq!(Section::current(&a), Some(Section::Industry));
         // The sidebar brings back the tab seen last.
@@ -3088,6 +3093,40 @@ pub(crate) mod tests {
             .collect();
         assert!(!shown.iter().any(|t| t == "리포트 보관함"), "{shown:?}");
         assert!(shown.iter().any(|t| t == "증권사 리포트"), "{shown:?}");
+        eframe::App::on_exit(&mut a, None);
+    }
+
+    #[test]
+    fn ctrl_s_reaches_the_page_when_no_record_is_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        let db = crate::database::Database::open(dir.path()).unwrap();
+        let mut a = crate::app::Atlas::new(&eframe::CreationContext::_new_kittest(ctx.clone()), db);
+        let left = |a: &mut crate::app::Atlas| {
+            let mut left = false;
+            let key = egui::Event::Key {
+                key: egui::Key::S,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL,
+            };
+            let raw = egui::RawInput {
+                events: vec![key],
+                modifiers: egui::Modifiers::CTRL,
+                ..Default::default()
+            };
+            let _ = ctx.run(raw, |ctx| {
+                super::keyboard(a, ctx);
+                left = ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::S));
+            });
+            left
+        };
+        assert!(left(&mut a));
+        a.editor = Some(crate::domain::Document::new(crate::domain::Kind::Note));
+        assert!(!left(&mut a));
+        a.editor = None;
         eframe::App::on_exit(&mut a, None);
     }
 

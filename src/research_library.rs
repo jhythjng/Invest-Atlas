@@ -1,4 +1,4 @@
-//! 리서치 라이브러리: 매크로 · 산업 분석글(Markdown), NAVER 증권의 **증권사 리포트**,
+//! 리서치 라이브러리: 매크로 · 산업 테마 분석글(Markdown), NAVER 증권의 **증권사 리포트**,
 //! 저장한 PDF · 웹 리포트의 **리포트 보관함**. 네 갈래는 위 도구 막대의 탭으로 고른다.
 //! 앞의 셋은 한 화면(`Page::Research`)을 나눠 쓰고, 보관함은 `Page::Library`다.
 //! 개별 종목 리서치(리포트 PDF, 연구 글, 코멘트)는 종목 화면에서 관리한다.
@@ -27,8 +27,8 @@ impl Section {
         match (self, en) {
             (Self::Macro, false) => "매크로",
             (Self::Macro, true) => "Macro",
-            (Self::Industry, false) => "산업",
-            (Self::Industry, true) => "Industry",
+            (Self::Industry, false) => "산업 테마",
+            (Self::Industry, true) => "Industry & themes",
             (Self::Reports, false) => "증권사 리포트",
             (Self::Reports, true) => "Brokers' reports",
             (Self::Archive, false) => "리포트 보관함",
@@ -81,8 +81,11 @@ const MACRO: Texts = Texts {
 };
 
 const INDUSTRY: Texts = Texts {
-    list: ("산업 분석글", "Industry articles"),
-    empty: ("아직 산업 분석글이 없습니다", "No industry articles yet"),
+    list: ("산업 테마 분석글", "Industry and theme articles"),
+    empty: (
+        "아직 산업 테마 분석글이 없습니다",
+        "No industry or theme articles yet",
+    ),
     empty_note: (
         "업황 · 수급 · 경쟁 구도를 정리한 Markdown을 ＋ 글 올리기로 올리세요. 이 화면에서 Ctrl+V로 붙여 넣거나 파일을 끌어다 놓아도 됩니다.",
         "Add Markdown on demand, supply and competition with Add article, Ctrl+V on this page or a dropped file.",
@@ -97,6 +100,20 @@ pub(crate) fn open(a: &mut Atlas, id: String, kind: Kind) {
     a.prefs.layout.research_industry = kind == Kind::Industry;
     a.prefs.layout.research_reports = false;
     md_board::select(a, Slot::Research, Scope { kind, stock: None }, id);
+}
+
+/// Shows the articles on one industry, theme or category, or starts a new
+/// one that already carries it.
+pub(crate) fn open_topic(a: &mut Atlas, topic: crate::domain::Topic, new: bool) {
+    open_section(a, Section::Industry);
+    let scope = Scope {
+        kind: Kind::Industry,
+        stock: None,
+    };
+    md_board::show_topic(a, Slot::Research, scope, topic);
+    if new {
+        md_board::request_add(a, Slot::Research);
+    }
 }
 
 pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
@@ -115,10 +132,10 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
     let t = |ko: &'static str, english: &'static str| if en { english } else { ko };
     let (title, note) = match section {
         Section::Industry => (
-            t("산업 분석", "Industry analysis"),
+            t("산업 테마 분석", "Industry and theme analysis"),
             t(
-                "업황 · 수급 · 경쟁 구도를 정리한 Markdown 분석글을 모아 읽고 고칩니다. ＋ 글 올리기, Ctrl+V 붙여넣기나 파일 끌어다 놓기로 올립니다.",
-                "Industry write-ups in Markdown. Add one with Add article, Ctrl+V or a dropped file.",
+                "업황 · 수급 · 경쟁 구도를 정리한 Markdown 분석글을 산업과 테마별로 모아 봅니다. 글 앞의 이름표를 누르면 테마 화면의 업종 · 테마와 내 종목 분류에서 골라 붙입니다.",
+                "Industry and theme write-ups in Markdown. Press the label before an article to pick from the industries, themes and categories in the app.",
             ),
         ),
         Section::Reports => (

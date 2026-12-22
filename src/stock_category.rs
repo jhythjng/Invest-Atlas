@@ -361,6 +361,7 @@ pub(crate) fn rename(a: &mut Atlas, old: &str, new: &str) -> Result<String, Stri
     }
     a.prefs.layout.stock_categories = names;
     a.persist();
+    crate::article_topics::category_changed(a, old, Some(new.clone()));
     let message = if a.prefs.english {
         format!("Renamed {old} to {new}")
     } else {
@@ -396,6 +397,7 @@ pub(crate) fn remove(a: &mut Atlas, name: &str) {
     names.retain(|n| !same(n, name));
     a.prefs.layout.stock_categories = names;
     a.persist();
+    crate::article_topics::category_changed(a, name, None);
     let changed = rewrite_all(a, |stock| {
         let held = drop_category(stock, true, name);
         let watched = drop_category(stock, false, name);

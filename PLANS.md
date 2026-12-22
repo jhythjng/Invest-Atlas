@@ -9,6 +9,7 @@
 | 완료 | [문서 중심 작업 공간 0.20.0](docs/archive/checkpoints/STUDIO-0.20.0.md) | Windows 실기기와 배율 검증은 아래 계획으로 이어간다. |
 | 완료 | [글로벌 인텔리전스 사용성 0.18.0](docs/archive/checkpoints/STUDIO-0.18.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
 | 완료 | [글로벌 투자 인텔리전스 0.17.0](docs/archive/checkpoints/STUDIO-0.17.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
+| 완료 | [산업 테마 분류와 개선 메모 구체화](#산업-테마-분류와-개선-메모-구체화) | Windows 실기기에서 한글 입력기로 산업 · 테마 찾기 칸과 바꿀 글자 칸을 쓰고, 배율 210%에서 사진을 눌러 생긴 상자가 버튼과 맞는지 확인한다. |
 | 완료 | [리서치 허브](#리서치-허브) | Windows 실기에서 X 붙여넣기 · 허브 · 검증 표시를 확인한다. |
 | 완료 | [내장 블로그 목록 제거](#내장-블로그-목록-제거) | 저장소 공개 전 정리. 이력 정리 뒤 CI가 다시 도는지 확인한다. |
 | 완료 | [본문 화면 재통일 (리서치 라이브러리 · 수집함)](#본문-화면-재통일-리서치-라이브러리--수집함) | Windows 4K 실기기에서 글로벌 · 텔레그램 · 보관함 · 매크로 분석글 · 증권사 리포트를 차례로 열어 본문 시작 자리와 제목 위 표시가 같은지, WebView2 본문도 같은 자리인지 확인한다. |
@@ -32,6 +33,14 @@
 | 대기 | [Windows x64 배포 실기기 검증](#windows-x64-배포-실기기-검증) | Windows 환경에서 0.18.0 ZIP으로 첫 실행을 재현한다. |
 
 상태는 **대기**, **진행**, **차단**, **완료** 중 하나를 사용한다. 대기 항목을 착수로 간주하지 않는다. 이어서 할 작업이 없는 완료 계획은 관련 버전 체크포인트를 연결하고 목록에서 내린다.
+
+## 산업 테마 분류와 개선 메모 구체화
+
+- **상태**: 완료 · 2026-12-22. 사용자 요청: 개선 메모 첨부(산업 → 산업 테마, 산업과 테마별 모아 보기, 글 앞에 산업 · 테마 넣기, 앱 안에 이미 있는 분류와 연결)와 "개선사항 지시할 수 있는 기능을 좀더 쉽고 구체적으로".
+- **설계**: 분류는 새 테이블 없이 `Document.topics`(출처 산업 · 테마 · 종목 분류, 이름, NAVER 번호)에 두었다. 이름은 테마 화면의 업종 · 테마, `Stock.industry`, 종목 분류에서만 고른다. 추천은 보이기만 하고 붙이지 않는다. 개선 메모는 사진을 누르면 캡처 프레임의 위젯 · 글자 사각형으로 요소를 찾아 상자를 만들고, 상자마다 바꾸는 종류와 지금/바꿀 글자, 메모에 불편한 점 · 완료 기준을 더했다. 저장한 메모를 다시 고치는 기능은 넣지 않았다.
+- **바꾼 파일**: `src/article_topics.rs`(신규), `src/domain.rs`, `src/database.rs`, `src/app.rs`, `src/lib.rs`, `src/md_board.rs`, `src/research_library.rs`, `src/themes.rs`, `src/themes_view.rs`, `src/stock_category.rs`, `src/market_watchlist.rs`, `src/research_view.rs`, `src/improvement_notes.rs`, `src/improvement_notes_view.rs`, `src/workspace.rs`(Ctrl+S), `src/ui_audit/{plan,capture}.rs`, 문서.
+- **검증**: (직접 실행, 2026-12-22) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과. UI 감사 desk · research · themes · feeds: 1440×900 · 2560×1440 · 3840×2160 다크 실패 0건(새 시나리오 research-topics, themes-own-articles, 넓힌 desk-improvement-note 포함). 900×600 라이트는 텔레 블로그 5건이 실패했다: 목록이 조금 내려가 기대 문구 "최근 글"이 화면 밖이었다. 같은 크기에서 desk · feeds만 돌리면 23건 모두 통과해 시나리오 순서에 따른 것으로 보이며, 이전 커밋에서 같은 묶음은 돌리지 않았다. 감사가 이전부터 있던 문제 하나를 찾아 고쳤다: 전역 저장 단축키가 Ctrl+S를 먼저 가져가 글 편집 화면에서 저장되지 않았다. 실제 Windows 실행과 실제 NAVER 목록으로 고르기는 미실행.
+- **다음 한 단계**: Windows 실기기 확인(위 표).
 
 ## 리서치 허브
 

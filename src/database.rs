@@ -144,6 +144,61 @@ impl Database {
         )?;
         Ok(())
     }
+    /// 글의 산업 · 테마를 바꾼다. 본문을 고친 것이 아니므로 수정 시각은 두어
+    /// 목록에서 자리가 바뀌지 않는다.
+    pub fn set_topics(&mut self, id: &str, topics: Vec<crate::domain::Topic>) -> Result<Document> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut document = Self::read_document(&tx, id)?;
+        document.topics = topics;
+        Self::write_document(&tx, &document, "산업 · 테마 지정")?;
+        tx.commit()?;
+        Ok(document)
+    }
+
+    /// 글에 붙은 이름 하나를 모두 바꾸거나(`new`) 뗀다. 휴지통의 글도 포함한다.
+    /// 바뀐 글의 수를 돌려준다.
+    pub fn replace_topic(
+        &mut self,
+        source: crate::domain::TopicSource,
+        old: &str,
+        new: Option<&str>,
+    ) -> Result<usize> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let ids: Vec<String> = tx
+            .prepare(
+                "SELECT id FROM documents WHERE EXISTS(
+                   SELECT 1 FROM json_each(documents.json,'$.topics') t
+                   WHERE json_extract(t.value,'$.source')=?1)",
+            )?
+            .query_map([source.key()], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let old = old.to_lowercase();
+        let mut changed = 0;
+        for id in ids {
+            let mut document = Self::read_document(&tx, &id)?;
+            let mut topics: Vec<crate::domain::Topic> = Vec::new();
+            for mut topic in std::mem::take(&mut document.topics) {
+                if topic.source == source && topic.name.to_lowercase() == old {
+                    let Some(new) = new else { continue };
+                    new.clone_into(&mut topic.name);
+                }
+                if !topics.contains(&topic) {
+                    topics.push(topic);
+                }
+            }
+            document.topics = topics;
+            let total = tx.total_changes();
+            Self::write_document(&tx, &document, "종목 분류 이름 변경")?;
+            changed += usize::from(tx.total_changes() != total);
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
     pub fn set_documents_deleted(&mut self, ids: &[String], deleted: bool) -> Result<()> {
         let tx = self
             .conn
@@ -264,15 +319,23 @@ impl Database {
                     json_type(json,'$.indicator')='object',
                     CASE WHEN kind='decision' THEN json_extract(json,'$.decision_process') END,
                     CASE WHEN kind='thesis' THEN json_extract(json,'$.status') END,
-                    kind='event' AND coalesce(json_extract(json,'$.traded'),0)
+                    kind='event' AND coalesce(json_extract(json,'$.traded'),0),
+                    json_extract(json,'$.topics')
              FROM documents
              WHERE deleted=?1 AND (?2 IS NULL OR kind=?2)
                AND (?3 IS NULL OR id IN (SELECT document_id FROM entity_links WHERE stock_id=?3))
                AND (?4='' OR instr(lower(title||' '||body||' '||tags||' '||date),lower(?4))>0
-                          OR rowid IN (SELECT rowid FROM search_index WHERE search_index MATCH ?5))
+                          OR rowid IN (SELECT rowid FROM search_index WHERE search_index MATCH ?5)
+                          OR EXISTS(SELECT 1 FROM json_each(documents.json,'$.topics') t
+                                    WHERE instr(lower(json_extract(t.value,'$.name')),lower(?4))>0))
                AND (?7=0 OR date>=date('now','localtime','-'||?7||' days'))
                AND (?8 IS NULL OR coalesce(json_extract(json,'$.archived'),0)=?8)
                AND (?10=0 OR json_extract(json,'$.capture.classified')=0)
+               AND (?12 IS NULL OR CASE WHEN ?12=''
+                      THEN coalesce(json_array_length(documents.json,'$.topics'),0)=0
+                      ELSE EXISTS(SELECT 1 FROM json_each(documents.json,'$.topics') t
+                                  WHERE json_extract(t.value,'$.source')=?12
+                                    AND json_extract(t.value,'$.name')=?13) END)
                AND (?11 IS NULL OR coalesce(json_extract(json,'$.decision_process.action'),'')=?11)
              ORDER BY CASE WHEN ?9 OR ?2='journal' THEN date END DESC,updated DESC,id DESC LIMIT 60 OFFSET ?6",
         )?;
@@ -291,7 +354,9 @@ impl Database {
                 f.unclassified_only && !f.trash,
                 (kind == Some(Kind::Decision))
                     .then_some(f.decision.query_key())
-                    .flatten()
+                    .flatten(),
+                f.topic.as_ref().map(|pick| pick.key()),
+                f.topic.as_ref().map(|pick| pick.name()),
             ],
             |r| {
                 let key: String = r.get(1)?;
@@ -302,6 +367,10 @@ impl Database {
                         .map(|process| DecisionSummary::from_process(&process)),
                     excerpt: r.get(6)?,
                     tags: r.get(7)?,
+                    topics: r
+                        .get::<_, Option<String>>(13)?
+                        .and_then(|raw| serde_json::from_str(&raw).ok())
+                        .unwrap_or_default(),
                     stock_names: r.get(8)?,
                     has_indicator: r.get::<_, Option<bool>>(9)?.unwrap_or(false),
                     state: r.get::<_, Option<String>>(11)?.unwrap_or_default(),

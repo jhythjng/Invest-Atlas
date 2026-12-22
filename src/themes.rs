@@ -927,6 +927,11 @@ impl Book {
         self.industry_slot().data.clone()
     }
 
+    /// The industry of each company as last received, without asking for it.
+    pub fn known_industries(&mut self) -> Option<Arc<Industries>> {
+        self.industry_slot().data.clone()
+    }
+
     /// The last received group of a list, before its members arrive.
     pub fn known_group(&self, board: Board, no: u32) -> Option<Group> {
         self.lists

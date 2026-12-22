@@ -1,13 +1,14 @@
 //! The 개선 메모 flow: F12 (or the palette) captures the screen as it is,
 //! then a small dialog takes a one-line note and saves both with the screen
-//! name and the recent errors. Red numbered boxes drawn on the picture
-//! point at the places to change, each with its own line. A list window
+//! name and the recent errors. Red numbered boxes point at the places to
+//! change: pressing an element on the picture boxes it, dragging draws a box
+//! by hand, and each box says what kind of change it wants. A list window
 //! moves notes between 개선요청 and 완료, opens the folder or the picture
 //! and copies every open note as one instruction sheet.
 
 use crate::{
     app::{Atlas, Page},
-    improvement_notes::{self as notes, Bin, Draft, Entry, Mark},
+    improvement_notes::{self as notes, Ask, Bin, Draft, Entry, Mark},
     page_kit, theme,
 };
 use eframe::egui::{self, Rect, RichText};
@@ -122,6 +123,7 @@ struct Capturing {
     screen: egui::Vec2,
     /// The words painted in the frame the picture is taken of.
     words: Option<Vec<(String, Rect)>>,
+    controls: Vec<(Rect, bool)>,
 }
 
 struct Writing {
@@ -134,6 +136,10 @@ struct Writing {
     /// Words on the screen when it was taken, in points, so a box can say
     /// what it surrounds. Words in secret fields are left out.
     words: Vec<(String, Rect)>,
+    /// What could be pressed or typed in on that screen, in points.
+    controls: Vec<(Rect, bool)>,
+    /// The lines for what is wrong and when it is done are open.
+    more: bool,
     /// The picture is open large for drawing boxes; the boxes themselves
     /// are `draft.marks`.
     marking: bool,
@@ -220,6 +226,8 @@ fn start(a: &mut Atlas, ctx: &egui::Context) {
         secrets: crate::feeds_view::typed_secrets(&a.feed_view),
         marks: Vec::new(),
         scale: ctx.pixels_per_point(),
+        problem: String::new(),
+        goal: String::new(),
     };
     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::new(
         Capture,
@@ -230,13 +238,21 @@ fn start(a: &mut Atlas, ctx: &egui::Context) {
         marks: Vec::new(),
         screen: ctx.screen_rect().size(),
         words: None,
+        controls: Vec::new(),
     }));
     ctx.request_repaint();
 }
 
-/// Where the user was: the page, then the open company, record or section.
+/// Where the user was: the page, then the open company and its tab, the
+/// record or the section.
 fn screen_name(a: &Atlas) -> String {
     let page = a.prefs.page.label(false);
+    if let Some(section) = crate::research_library::Section::current(a) {
+        return format!("리서치 라이브러리 · {}", section.label(false));
+    }
+    if a.prefs.page == Page::Themes {
+        return format!("{page} · {}", crate::themes_view::place(a));
+    }
     let stock = a
         .active_stock
         .as_ref()
@@ -244,7 +260,10 @@ fn screen_name(a: &Atlas) -> String {
         .map(|stock| stock.name.trim().to_owned())
         .filter(|name| !name.is_empty());
     if let Some(name) = stock {
-        return format!("{page} · {name}");
+        return format!(
+            "{page} · {name} · {}",
+            crate::research_view::company_tab_label(a.desk.tab, false)
+        );
     }
     if let Some(document) = &a.editor {
         let title = document.title.trim();
@@ -341,6 +360,7 @@ fn capture(a: &mut Atlas, ctx: &egui::Context) {
     capturing.marks.extend(secret_marks(ctx));
     if capturing.words.is_none() {
         capturing.words = Some(painted_words(ctx));
+        capturing.controls = controls(ctx);
     }
     let image = ctx.input(|input| {
         input.events.iter().find_map(|event| match event {
@@ -363,6 +383,7 @@ fn capture(a: &mut Atlas, ctx: &egui::Context) {
         marks,
         screen,
         words,
+        mut controls,
         ..
     } = *capturing;
     draft.image = image.map(|image| {
@@ -374,6 +395,7 @@ fn capture(a: &mut Atlas, ctx: &egui::Context) {
         Arc::new(image)
     });
     let mut words = words.unwrap_or_default();
+    controls.retain(|(rect, _)| !marks.iter().any(|mark| mark.expand(3.).intersects(*rect)));
     words.retain(|(_, rect)| !marks.iter().any(|mark| mark.expand(3.).intersects(*rect)));
     let picture = draft.image.as_ref().map(|image| {
         ctx.load_texture(
@@ -390,11 +412,99 @@ fn capture(a: &mut Atlas, ctx: &egui::Context) {
         saving: None,
         picture,
         words,
+        controls,
+        more: false,
         marking: false,
         drawing: None,
         focus_box: None,
         hint: None,
     }));
+}
+
+/// The elements that took a press or a drag this frame, in points. Large
+/// areas such as a page's background are left out. The second value is true
+/// for a button: text that can be selected and fields also take a drag.
+fn controls(ctx: &egui::Context) -> Vec<(Rect, bool)> {
+    let screen = ctx.screen_rect();
+    let found: Vec<(egui::LayerId, Rect, bool)> = ctx.viewport(|viewport| {
+        viewport
+            .this_pass
+            .widgets
+            .layers()
+            .flat_map(|(layer, widgets)| {
+                widgets
+                    .iter()
+                    .filter(|widget| widget.sense.interactive())
+                    .map(|widget| {
+                        let button = widget.sense.senses_click() && !widget.sense.senses_drag();
+                        (*layer, widget.interact_rect, button)
+                    })
+            })
+            .collect()
+    });
+    found
+        .into_iter()
+        .map(|(layer, rect, button)| {
+            let rect = ctx
+                .layer_transform_to_global(layer)
+                .map_or(rect, |transform| transform * rect);
+            (rect.intersect(screen), button)
+        })
+        .filter(|(rect, _)| {
+            rect.width() >= 6. && rect.height() >= 6. && rect.area() < screen.area() * 0.3
+        })
+        .take(4000)
+        .collect()
+}
+
+/// The element at `pos`: the control its word sits on when that control is
+/// about the word's size, else the word itself, else the smallest control.
+/// Returns its area, its name for the note and its words.
+fn element_at(
+    words: &[(String, Rect)],
+    controls: &[(Rect, bool)],
+    pos: egui::Pos2,
+) -> Option<(Rect, String, String)> {
+    let smallest =
+        |rects: &mut dyn Iterator<Item = Rect>| rects.min_by(|a, b| a.area().total_cmp(&b.area()));
+    let word = words
+        .iter()
+        .filter(|(_, rect)| rect.expand(2.).contains(pos))
+        .min_by(|a, b| a.1.area().total_cmp(&b.1.area()));
+    if let Some((text, area)) = word {
+        // A card or a table row is far larger than the word pressed on it.
+        let holder = smallest(
+            &mut controls
+                .iter()
+                .filter(|(_, button)| *button)
+                .map(|(rect, _)| *rect)
+                .filter(|rect| {
+                    rect.expand(1.).contains_rect(*area)
+                        && rect.height() <= area.height() + 28.
+                        && rect.width() <= area.width() + 90.
+                        && (rect.width() > area.width() + 5. || rect.height() > area.height() + 5.)
+                }),
+        );
+        let kind = if holder.is_some() { "버튼" } else { "글자" };
+        return Some((
+            holder.unwrap_or(*area),
+            format!("{kind} ‘{text}’"),
+            text.clone(),
+        ));
+    }
+    let area = smallest(
+        &mut controls
+            .iter()
+            .map(|(rect, _)| *rect)
+            .filter(|rect| rect.contains(pos)),
+    )?;
+    let text = words_in(words, area).join(" ");
+    let name = if text.is_empty() {
+        "글자 없는 버튼이나 칸".to_owned()
+    } else {
+        format!("누르는 칸 ‘{}’", text.chars().take(40).collect::<String>())
+    };
+    Some((area, name, text))
 }
 
 /// The words painted so far this frame with where they show, in points.
@@ -599,6 +709,17 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
         return;
     }
     let width = (ctx.screen_rect().width() - 48.).clamp(280., 480.);
+    // The picture gives way first, so a low window keeps the buttons.
+    let lines = (writing.draft.marks.len() as f32 * 26.).min(BOX_LINES);
+    let others = 380.
+        + lines
+        + if writing.more { 124. } else { 0. }
+        + if writing.draft.errors.is_empty() {
+            0.
+        } else {
+            44.
+        };
+    let tall = (ctx.screen_rect().height() - others).clamp(56., 180.);
     let mut save = false;
     let mut cancel = false;
     let mut mark = false;
@@ -624,7 +745,7 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
             ui.add_space(8.);
             if let Some(picture) = &writing.picture {
                 let size = picture.size_vec2();
-                let scale = (width / size.x).min(180. / size.y).min(1.);
+                let scale = (width / size.x).min(tall / size.y).min(1.);
                 let idle = writing.saving.is_none();
                 let shown = ui.add(
                     egui::Image::new((picture.id(), size * scale))
@@ -654,23 +775,33 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
                     crate::ui_audit::mark(ui, &button, label, "button");
                     mark |= opened || button.clicked();
                     ui.weak(if boxes == 0 {
-                        "빨간 상자와 번호로 고칠 곳을 짚습니다".to_owned()
+                        "고칠 곳을 눌러 번호를 붙이고 바꿀 점을 고릅니다".to_owned()
                     } else {
                         format!("상자 {boxes}곳")
                     });
                 });
+                egui::ScrollArea::vertical()
+                    .id_salt("improvement-box-lines")
+                    .max_height(BOX_LINES)
+                    .min_scrolled_height(BOX_LINES)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
                 for (index, item) in writing.draft.marks.iter().enumerate() {
                     ui.horizontal(|ui| {
                         badge(ui, index + 1);
-                        let note = item.note.trim();
-                        let text = if note.is_empty() {
-                            RichText::new("(할 일 없음)").weak()
-                        } else {
-                            RichText::new(note)
+                        let wish = item.wish();
+                        let text = match (item.ask, wish.is_empty()) {
+                            (_, true) => RichText::new("할 일이 비어 있습니다")
+                                .color(ui.visuals().warn_fg_color),
+                            (Some(ask), false) => {
+                                RichText::new(format!("[{}] {wish}", ask.label()))
+                            }
+                            (None, false) => RichText::new(wish),
                         };
                         ui.add(egui::Label::new(text).truncate());
                     });
                 }
+                    });
             } else {
                 ui.weak("화면을 캡처하지 못해 메모만 저장합니다.");
             }
@@ -690,6 +821,7 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
             if std::mem::take(&mut writing.focus) {
                 field.request_focus();
             }
+            more_lines(ui, writing, width);
             let ready = has_words(writing) && writing.saving.is_none();
             save |= enter && ready;
             ui.add_space(6.);
@@ -759,7 +891,6 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
         let mut draft = writing.draft.clone();
         draft.memo = writing.memo.trim().to_owned();
         for item in &mut draft.marks {
-            item.note = item.note.trim().to_owned();
             item.words = words_in(&writing.words, item.rect);
         }
         // With only boxes written, the first box's line names the note.
@@ -767,8 +898,8 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
             draft.memo = draft
                 .marks
                 .iter()
-                .map(|item| item.note.clone())
-                .find(|note| !note.is_empty())
+                .map(Mark::wish)
+                .find(|wish| !wish.is_empty())
                 .unwrap_or_default();
         }
         let root = a.root.clone();
@@ -787,6 +918,9 @@ fn dialog(a: &mut Atlas, ctx: &egui::Context) {
     }
 }
 
+/// Height the boxes' lines take in the note before they scroll.
+const BOX_LINES: f32 = 104.;
+
 /// The memo or a box's line says what to change.
 fn has_words(writing: &Writing) -> bool {
     !writing.memo.trim().is_empty()
@@ -794,11 +928,50 @@ fn has_words(writing: &Writing) -> bool {
             .draft
             .marks
             .iter()
-            .any(|item| !item.note.trim().is_empty())
+            .any(|item| !item.wish().is_empty())
 }
 
-/// The picture large, to draw red boxes on by dragging, with a line for
-/// each box beside it. Esc and 완료 return to the note with the boxes kept.
+/// The optional lines that make a request exact: what is wrong now and what
+/// must be true once it is fixed.
+fn more_lines(ui: &mut egui::Ui, writing: &mut Writing, width: f32) {
+    ui.add_space(4.);
+    if !writing.more {
+        let button = ui.add(egui::Button::new("＋ 더 구체적으로").frame(false));
+        crate::ui_audit::mark(ui, &button, "더 구체적으로", "button");
+        if button
+            .on_hover_text("지금 불편한 점과, 어떻게 되면 끝난 것인지 적습니다")
+            .clicked()
+        {
+            writing.more = true;
+        }
+        return;
+    }
+    let idle = writing.saving.is_none();
+    for (label, hint, text) in [
+        (
+            "지금 불편한 점",
+            "예: 목록이 길어 원하는 글을 찾기 어려움",
+            &mut writing.draft.problem,
+        ),
+        (
+            "이렇게 되면 완료",
+            "예: 테마를 누르면 그 테마 글만 보임",
+            &mut writing.draft.goal,
+        ),
+    ] {
+        ui.label(RichText::new(label).small().weak());
+        let field = ui.add(
+            theme::field(text)
+                .hint_text(hint)
+                .desired_width(width)
+                .interactive(idle),
+        );
+        crate::ui_audit::mark(ui, &field, label, "text");
+    }
+}
+
+/// The picture large, to box elements by pressing them or areas by dragging,
+/// with the change each box asks for beside it. Esc and 완료 return to the note with the boxes kept.
 fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
     let Some(picture) = writing.picture.clone() else {
         writing.marking = false;
@@ -833,12 +1006,12 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
             });
         });
         let hint = writing.hint.clone().unwrap_or_else(|| {
-            "고칠 곳을 끌어서 빨간 상자로 감싸고, 번호마다 할 일을 한 줄 적으세요. Esc나 완료를 누르면 메모로 돌아갑니다."
+            "사진에서 고칠 곳을 누르면 그 자리에 상자가 생깁니다. 넓은 곳은 끌어서 감싸세요. 번호마다 바꿀 종류를 고르고 할 일을 적습니다."
                 .to_owned()
         });
         ui.add(egui::Label::new(RichText::new(hint).weak()).wrap());
         ui.add_space(8.);
-        let column = (width * 0.34).clamp(220., 340.);
+        let column = (width * 0.34).clamp(220., 400.);
         let room = egui::vec2(
             width - column - 16.,
             height - (ui.cursor().top() - top),
@@ -846,7 +1019,7 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
         let fit = (room.x / window.x).min(room.y / window.y).clamp(0.05, 1.);
         let size = window * fit;
         ui.horizontal_top(|ui| {
-            let (shown, response) = ui.allocate_exact_size(size, egui::Sense::drag());
+            let (shown, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
             egui::Image::new((picture.id(), size))
                 .corner_radius(4)
                 .paint_at(ui, shown);
@@ -855,6 +1028,40 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
             let to_window = |pos: egui::Pos2| {
                 ((pos.clamp(shown.min, shown.max) - shown.min) / fit).to_pos2()
             };
+            // The element under the pointer is outlined before it is pressed.
+            let under = response
+                .hover_pos()
+                .filter(|_| writing.drawing.is_none())
+                .and_then(|pos| element_at(&writing.words, &writing.controls, to_window(pos)));
+            if let Some((area, ..)) = &under {
+                let area = Rect::from_min_max(
+                    shown.min + area.min.to_vec2() * fit,
+                    shown.min + area.max.to_vec2() * fit,
+                );
+                ui.painter().rect_stroke(
+                    area.expand(2.).intersect(shown),
+                    2.,
+                    egui::Stroke::new(1.5_f32, notes::RED.gamma_multiply(0.55)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            if response.clicked() {
+                match under {
+                    None => {
+                        writing.hint = Some(
+                            "이 자리에는 고를 요소가 없고, 상자로 삼기에는 너무 작습니다. 끌어서 감싸 주세요."
+                                .into(),
+                        );
+                    }
+                    Some((area, target, text)) => {
+                        let bounds = Rect::from_min_size(egui::Pos2::ZERO, window);
+                        let mut mark = Mark::new(area.expand(3.).intersect(bounds));
+                        mark.target = target;
+                        mark.from = text;
+                        writing.add(mark);
+                    }
+                }
+            }
             if response.drag_started() {
                 if let Some(origin) = ui.input(|input| input.pointer.press_origin()) {
                     writing.drawing = Some((to_window(origin), to_window(origin)));
@@ -871,15 +1078,13 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
                     let rect = Rect::from_two_pos(from, to);
                     if rect.width() < 6. || rect.height() < 6. {
                         writing.hint = Some("상자가 너무 작습니다. 조금 더 크게 끌어 주세요.".into());
-                    } else if writing.draft.marks.len() >= notes::MAX_MARKS {
-                        writing.hint = Some(format!(
-                            "상자는 {}곳까지 그릴 수 있습니다.",
-                            notes::MAX_MARKS
-                        ));
                     } else {
-                        writing.draft.marks.push(Mark::new(rect));
-                        writing.focus_box = Some(writing.draft.marks.len() - 1);
-                        writing.hint = None;
+                        let mut mark = Mark::new(rect);
+                        // A box around one short text means that text.
+                        if let [word] = words_in(&writing.words, rect).as_slice() {
+                            mark.from.clone_from(word);
+                        }
+                        writing.add(mark);
                     }
                 }
             }
@@ -890,7 +1095,7 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
                     page_kit::empty(
                         ui,
                         "아직 상자가 없습니다",
-                        "사진 위를 끌면 1번 상자가 생기고 여기에 할 일을 적는 칸이 열립니다.",
+                        "사진에서 고칠 버튼이나 글자를 누르면 1번 상자가 생기고, 여기에 바꿀 점을 고르고 적는 칸이 열립니다.",
                     );
                 }
                 let focus = writing.focus_box.take();
@@ -900,34 +1105,12 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         for (index, item) in writing.draft.marks.iter_mut().enumerate() {
-                            let row = ui.horizontal(|ui| {
-                                badge(ui, index + 1);
-                                let id = egui::Id::new("improvement-mark").with(index);
-                                let enter = crate::stock_suggest::take_enter(ui, id, ime);
-                                let field = ui.add(
-                                    theme::field(&mut item.note)
-                                        .id(id)
-                                        .hint_text(format!("{}번에서 고칠 점", index + 1))
-                                        .desired_width((ui.available_width() - 30.).max(80.)),
-                                );
-                                crate::ui_audit::mark(
-                                    ui,
-                                    &field,
-                                    &format!("improvement-mark-{}", index + 1),
-                                    "text",
-                                );
-                                if focus == Some(index) {
-                                    field.request_focus();
-                                }
-                                if enter {
+                            let row = ui.vertical(|ui| {
+                                let line = mark_line(ui, index, item, focus == Some(index), ime);
+                                if line.next {
                                     next = Some(index + 1);
-                                    field.surrender_focus();
                                 }
-                                if ui
-                                    .small_button("×")
-                                    .on_hover_text(format!("{}번 상자 지우기", index + 1))
-                                    .clicked()
-                                {
+                                if line.remove {
                                     remove = Some(index);
                                 }
                             });
@@ -966,6 +1149,128 @@ fn marking(ctx: &egui::Context, writing: &mut Writing, ime: bool) {
     if writing.focus_box.is_some() || writing.drawing.is_some() {
         ctx.request_repaint();
     }
+}
+
+impl Writing {
+    /// Adds a box and gives its line the keys. An element that is boxed
+    /// already is not boxed twice; its line is shown instead.
+    fn add(&mut self, mark: Mark) {
+        let marks = &mut self.draft.marks;
+        if let Some(index) = marks.iter().position(|old| old.rect == mark.rect) {
+            self.focus_box = Some(index);
+        } else if marks.len() >= notes::MAX_MARKS {
+            self.hint = Some(format!(
+                "상자는 {}곳까지 그릴 수 있습니다.",
+                notes::MAX_MARKS
+            ));
+            return;
+        } else {
+            marks.push(mark);
+            self.focus_box = Some(marks.len() - 1);
+        }
+        self.hint = None;
+    }
+}
+
+#[derive(Default)]
+struct Line {
+    next: bool,
+    remove: bool,
+}
+
+/// One box beside the picture: its number and element, the kind of change
+/// and the line that says it.
+fn mark_line(ui: &mut egui::Ui, index: usize, item: &mut Mark, focus: bool, ime: bool) -> Line {
+    let mut line = Line::default();
+    let number = index + 1;
+    if index > 0 {
+        ui.add_space(8.);
+    }
+    ui.horizontal(|ui| {
+        badge(ui, number);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            line.remove = ui
+                .small_button("×")
+                .on_hover_text(format!("{number}번 상자 지우기"))
+                .clicked();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let name = if item.target.is_empty() {
+                    "끌어서 그린 상자"
+                } else {
+                    &item.target
+                };
+                ui.add(egui::Label::new(RichText::new(name).weak()).truncate());
+            });
+        });
+    });
+    let before = item.ask;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(4., 4.);
+        for ask in Ask::ALL {
+            let on = item.ask == Some(ask);
+            let chip = ui.add(
+                egui::Button::new(RichText::new(ask.label()).size(12.5))
+                    .selected(on)
+                    .corner_radius(8),
+            );
+            crate::ui_audit::mark(ui, &chip, &format!("{number}번 {}", ask.label()), "toggle");
+            if chip.clicked() {
+                item.ask = (!on).then_some(ask);
+            }
+        }
+    });
+    let id = egui::Id::new("improvement-mark").with(index);
+    let to = id.with("to");
+    let words = item.ask == Some(Ask::Text);
+    if words {
+        for (label, text, own) in [
+            ("지금", &mut item.from, id.with("from")),
+            ("바꿀 글자", &mut item.to, to),
+        ] {
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    [62., 20.],
+                    egui::Label::new(RichText::new(label).small().weak()),
+                );
+                let enter = own == to && crate::stock_suggest::take_enter(ui, own, ime);
+                let field = ui.add(
+                    theme::field(text)
+                        .id(own)
+                        .desired_width(ui.available_width().max(80.)),
+                );
+                crate::ui_audit::mark(ui, &field, &format!("{number}번 {label}"), "text");
+                if enter {
+                    line.next = true;
+                    field.surrender_focus();
+                }
+            });
+        }
+    }
+    let hint = item.ask.map_or_else(
+        || format!("{number}번에서 고칠 점"),
+        |ask| ask.hint().to_owned(),
+    );
+    let enter = crate::stock_suggest::take_enter(ui, id, ime);
+    let field = ui.add(
+        theme::field(&mut item.note)
+            .id(id)
+            .hint_text(hint)
+            .desired_width(ui.available_width().max(80.)),
+    );
+    crate::ui_audit::mark(ui, &field, &format!("improvement-mark-{number}"), "text");
+    if enter {
+        line.next = true;
+        field.surrender_focus();
+    }
+    // A new box, or a newly chosen kind, puts the keys where its line goes.
+    if focus || (item.ask != before && item.ask.is_some()) {
+        let first = if words { to } else { id };
+        ui.memory_mut(|memory| memory.request_focus(first));
+        if focus {
+            field.scroll_to_me(None);
+        }
+    }
+    line
 }
 
 fn list(a: &mut Atlas, ctx: &egui::Context) {
@@ -1067,6 +1372,8 @@ fn list(a: &mut Atlas, ctx: &egui::Context) {
                 let height = (screen.height() - 260.).max(160.);
                 egui::ScrollArea::vertical()
                     .max_height(height)
+                    // Without this one tall row is cut at 64 points.
+                    .min_scrolled_height(height.min(360.))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         for (index, entry) in entries.iter().enumerate() {
@@ -1112,6 +1419,15 @@ fn list(a: &mut Atlas, ctx: &egui::Context) {
                 ));
             }
         }
+        Some(ListAction::One(entry)) => {
+            let now = chrono::Local::now();
+            ctx.copy_text(notes::instructions(
+                list.bin,
+                std::slice::from_ref(&*entry),
+                now,
+            ));
+            list.message = Some(format!("‘{}’ 지시서를 복사했습니다", entry.memo));
+        }
         Some(ListAction::Picture(path)) => {
             if let Err(error) = notes::open(&path) {
                 list.message = Some(format!("사진을 열지 못했습니다. {error:#}"));
@@ -1135,13 +1451,15 @@ enum ListAction {
     Reload,
     Switch(Bin),
     Picture(PathBuf),
+    /// Copies the instruction sheet of one note.
+    One(Box<Entry>),
     Move(PathBuf, Bin),
 }
 
 fn row(ui: &mut egui::Ui, entry: &Entry, bin: Bin) -> Option<ListAction> {
     let mut action = None;
     page_kit::row(ui, |ui| {
-        let buttons = 190.;
+        let buttons = 250.;
         ui.allocate_ui_with_layout(
             egui::vec2((ui.available_width() - buttons).max(120.), 0.),
             egui::Layout::top_down(egui::Align::Min),
@@ -1157,10 +1475,20 @@ fn row(ui: &mut egui::Ui, entry: &Entry, bin: Bin) -> Option<ListAction> {
                 if entry.marks > 0 {
                     line.push(format!("표시 {}곳", entry.marks));
                 }
+                line.extend(entry.asks.iter().map(|ask| (*ask).to_owned()));
                 if !entry.image {
                     line.push("사진 없음".into());
                 }
                 ui.add(egui::Label::new(RichText::new(line.join(" · ")).small().weak()).truncate());
+                if !entry.goal.is_empty() {
+                    let goal = format!("완료 기준: {}", entry.goal);
+                    ui.add(egui::Label::new(RichText::new(goal).small()).truncate());
+                }
+                if entry.blank > 0 {
+                    let blank = format!("할 일이 빈 상자 {}곳", entry.blank);
+                    let color = ui.visuals().warn_fg_color;
+                    ui.label(RichText::new(blank).small().color(color));
+                }
             },
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1172,6 +1500,13 @@ fn row(ui: &mut egui::Ui, entry: &Entry, bin: Bin) -> Option<ListAction> {
             crate::ui_audit::mark(ui, &moved, label, "button");
             if moved.clicked() {
                 action = Some(ListAction::Move(entry.folder.clone(), to));
+            }
+            let copy = ui
+                .button("복사")
+                .on_hover_text("이 메모 하나만 지시서로 복사합니다");
+            crate::ui_audit::mark(ui, &copy, "이 지시서 복사", "button");
+            if copy.clicked() {
+                action = Some(ListAction::One(Box::new(entry.clone())));
             }
             if entry.image {
                 let picture = ui.button("사진 열기");
@@ -1510,6 +1845,25 @@ mod tests {
             "{rect:?}"
         );
         assert_eq!(writing.draft.marks[0].note, "정렬 버튼을 위로");
+        // Pressing a word boxes it without drawing, once.
+        for _ in 0..2 {
+            let word = at(640., 410.);
+            frame(
+                &mut a,
+                vec![egui::Event::PointerMoved(word), button(word, true)],
+            );
+            frame(&mut a, vec![button(word, false)]);
+            frame(&mut a, vec![]);
+        }
+        let Stage::Writing(writing) = &mut a.improvement.stage else {
+            panic!("the note is still open");
+        };
+        assert_eq!(writing.draft.marks.len(), 2);
+        let picked = writing.draft.marks.pop().unwrap();
+        assert_eq!(picked.target, "글자 ‘상자 밖 글자’");
+        assert_eq!(picked.from, "상자 밖 글자");
+        assert!(picked.rect.contains(egui::pos2(640., 410.)), "{picked:?}");
+        assert!(picked.rect.height() < 40., "{picked:?}");
         // A second box gets the next number; taken off again, the first
         // stays as it was.
         for events in drag(at(600., 380.), at(720., 440.)) {
@@ -1551,6 +1905,30 @@ mod tests {
         assert_eq!(marked.get_pixel(196, 300).0, [230, 40, 40, 255]);
         assert_eq!(marked.get_pixel(400, 260).0, [255, 255, 255, 255]);
         a.on_exit(None);
+    }
+
+    #[test]
+    fn a_press_picks_the_button_a_word_on_a_row_or_the_smallest_control() {
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
+        };
+        let words = vec![
+            ("산업".to_owned(), at(110., 105., 30., 16.)),
+            ("넷플릭스 실적".to_owned(), at(20., 210., 120., 18.)),
+        ];
+        let button = at(100., 100., 50., 26.);
+        let row = at(10., 200., 800., 70.);
+        let icon = at(780., 220., 20., 20.);
+        let controls = [(row, true), (icon, true), (button, true)];
+        let pick = |x, y| element_at(&words, &controls, egui::pos2(x, y));
+        assert_eq!(
+            pick(120., 110.),
+            Some((button, "버튼 ‘산업’".into(), "산업".into()))
+        );
+        assert_eq!(pick(60., 215.).unwrap().1, "글자 ‘넷플릭스 실적’");
+        assert_eq!(pick(790., 230.).unwrap().0, icon);
+        assert_eq!(pick(400., 240.).unwrap().1, "누르는 칸 ‘넷플릭스 실적’");
+        assert_eq!(pick(500., 500.), None);
     }
 
     #[test]

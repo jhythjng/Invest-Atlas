@@ -5,7 +5,8 @@
 
 use crate::{
     app::{Atlas, Filter},
-    domain::{Document, Kind, Summary},
+    article_topics::{self, Pick},
+    domain::{Document, Kind, Summary, Topic},
     library::view::job,
     page_kit, theme,
 };
@@ -35,6 +36,13 @@ pub(crate) enum Slot {
 pub(crate) struct Scope {
     pub kind: Kind,
     pub stock: Option<String>,
+}
+
+impl Scope {
+    /// Whether the board's articles carry industries, themes and categories.
+    fn topics(&self) -> bool {
+        self.kind == Kind::Industry && self.stock.is_none()
+    }
 }
 
 /// Wording that differs between the boards.
@@ -75,6 +83,10 @@ pub(crate) struct Board {
     paste: crate::writing::clipboard::PasteShortcut,
     /// ＋ 글 올리기 in the page header was pressed this frame.
     add_requested: bool,
+    /// The industry, theme or category the list is narrowed to.
+    pick: Option<Pick>,
+    /// The window that sets an article's topics.
+    picker: Option<article_topics::Picker>,
 }
 
 impl Board {
@@ -110,7 +122,9 @@ struct Draft {
     date: String,
     tags: String,
     body: String,
+    topics: Vec<Topic>,
     saved: [String; 4],
+    saved_topics: Vec<Topic>,
     focus: bool,
     saving: bool,
 }
@@ -125,6 +139,8 @@ impl Draft {
             date,
             tags: String::new(),
             body: String::new(),
+            topics: Vec::new(),
+            saved_topics: Vec::new(),
             focus: true,
             saving: false,
         }
@@ -143,6 +159,8 @@ impl Draft {
             date: doc.date.clone(),
             tags: doc.tags.clone(),
             body: doc.body.clone(),
+            topics: doc.topics.clone(),
+            saved_topics: doc.topics.clone(),
             focus: true,
             saving: false,
         }
@@ -153,6 +171,7 @@ impl Draft {
             .into_iter()
             .zip(&self.saved)
             .any(|(now, saved)| now != saved)
+            || self.topics != self.saved_topics
     }
 
     /// Takes in pasted or imported Markdown: fills an empty body or appends
@@ -202,6 +221,14 @@ enum Act {
     TogglePreview,
     DismissError,
     DismissNote,
+    /// Narrows the list to one topic, or shows every article again.
+    Pick(Option<Pick>),
+    /// Opens the topic window for an article in the list, the open one or
+    /// the draft.
+    SetTopics(String, String, Vec<Topic>),
+    DraftTopics,
+    /// Opens the screen a topic comes from.
+    Source(Topic),
 }
 
 impl Act {
@@ -215,6 +242,7 @@ impl Act {
                 | Self::Cancel
                 | Self::ReadItem(_)
                 | Self::EditItem(_)
+                | Self::Pick(_)
         )
     }
 }
@@ -300,6 +328,46 @@ pub(crate) fn select(a: &mut Atlas, slot: Slot, scope: Scope, id: String) {
     open_article(a, slot, id, false);
 }
 
+/// Shows the list narrowed to one topic. A draft with unsaved changes stays
+/// open and asks first.
+pub(crate) fn show_topic(a: &mut Atlas, slot: Slot, scope: Scope, topic: Topic) {
+    let b = board_mut(a, slot);
+    if b.scope.as_ref() != Some(&scope) {
+        *b = std::mem::take(b).rescope(scope);
+    }
+    b.picker = None;
+    let pick = Some(Pick::One(topic));
+    if b.draft.as_ref().is_some_and(Draft::dirty) {
+        b.pending = Some(Act::Pick(pick));
+        return;
+    }
+    b.query.clear();
+    narrow(b, pick);
+}
+
+fn narrow(b: &mut Board, pick: Option<Pick>) {
+    b.draft = None;
+    b.selected = None;
+    b.article = None;
+    b.pick = pick;
+    b.items.clear();
+    b.more = false;
+    b.stale = true;
+}
+
+/// Topics changed under the board (a stock category was renamed).
+pub(crate) fn topics_changed(a: &mut Atlas, slot: Slot) {
+    a.topic_index.changed();
+    let b = board_mut(a, slot);
+    let renamed = matches!(&b.pick, Some(Pick::One(topic))
+        if topic.source == crate::domain::TopicSource::Category);
+    if renamed {
+        b.pick = None;
+    }
+    b.stale = true;
+    b.stale_article = b.selected.is_some();
+}
+
 /// How long a confirmation such as "저장했습니다" stays on screen.
 const NOTE_TIME: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -334,8 +402,10 @@ pub(crate) fn enter(a: &mut Atlas, slot: Slot) {
     b.error = None;
     b.pending = None;
     b.typed_at = None;
-    if !b.query.is_empty() {
+    b.picker = None;
+    if !b.query.is_empty() || b.pick.is_some() {
         b.query.clear();
+        b.pick = None;
         b.stale = true;
     }
 }
@@ -352,6 +422,7 @@ pub(crate) fn close_post(a: &mut Atlas, slot: Slot) {
 
 /// Called after records were moved to or restored from the trash.
 pub(crate) fn documents_changed(a: &mut Atlas, ids: &[String]) {
+    a.topic_index.changed();
     for slot in [Slot::Research, Slot::Stock] {
         let b = board_mut(a, slot);
         if b.scope.is_none() {
@@ -398,6 +469,11 @@ pub(crate) fn request_add(a: &mut Atlas, slot: Slot) {
 }
 
 pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui, slot: Slot, scope: Scope, texts: &Texts) {
+    let counts = if scope.topics() {
+        article_topics::counts(a)
+    } else {
+        None
+    };
     let mut b = std::mem::take(board_mut(a, slot));
     if b.scope.as_ref() != Some(&scope) {
         b = b.rescope(scope.clone());
@@ -430,6 +506,7 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui, slot: Slot, scope: Scope, t
         page_kit::Reading::of(&a.prefs.layout),
         en,
         texts,
+        counts.as_deref(),
         &mut acts,
     );
     let reload = std::mem::take(&mut b.stale);
@@ -447,6 +524,97 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui, slot: Slot, scope: Scope, t
         apply(a, ui.ctx(), slot, &scope, act);
     }
     follow_up(a, ui.ctx(), slot);
+    topic_window(a, ui.ctx(), slot);
+}
+
+/// Shows the topic window while it is open and saves what was picked.
+fn topic_window(a: &mut Atlas, ctx: &egui::Context, slot: Slot) {
+    use article_topics::{For, Outcome};
+    let Some(mut picker) = board_mut(a, slot).picker.take() else {
+        return;
+    };
+    match article_topics::window(a, ctx, &mut picker) {
+        Outcome::Cancel => return,
+        Outcome::Open => {}
+        Outcome::Save(For::Draft, topics) => {
+            if let Some(draft) = board_mut(a, slot).draft.as_mut() {
+                draft.topics = topics;
+            }
+            return;
+        }
+        Outcome::Save(For::Article(id), topics) => {
+            picker.saving = true;
+            picker.error = None;
+            job(
+                a,
+                move |db| Ok(db.set_topics(&id, topics).map_err(|e| e.to_string())),
+                move |a, result| topics_saved(a, slot, result),
+            );
+        }
+    }
+    board_mut(a, slot).picker = Some(picker);
+}
+
+fn topics_saved(a: &mut Atlas, slot: Slot, result: Result<Document, String>) {
+    let en = a.prefs.english;
+    let b = board_mut(a, slot);
+    match result {
+        Ok(doc) => {
+            b.picker = None;
+            b.note = Some(
+                t(
+                    en,
+                    "산업 · 테마를 저장했습니다.",
+                    "Saved the industries and themes.",
+                )
+                .into(),
+            );
+            // Shown at once; the list is read again behind it.
+            if let Some(item) = b.items.iter_mut().find(|item| item.id == doc.id) {
+                item.topics.clone_from(&doc.topics);
+            }
+            if b.article.as_ref().is_some_and(|open| open.id == doc.id) {
+                b.article = Some(doc);
+            }
+            b.stale = true;
+        }
+        Err(error) => {
+            if let Some(picker) = b.picker.as_mut() {
+                picker.saving = false;
+                picker.error = Some(format!(
+                    "{} {error}",
+                    t(en, "저장하지 못했습니다:", "Could not save:")
+                ));
+            }
+        }
+    }
+}
+
+/// Opens the topic window for a saved article. Its text, read in the
+/// background, feeds the suggestions.
+fn set_topics(a: &mut Atlas, slot: Slot, id: String, title: String, topics: Vec<Topic>) {
+    let b = board_mut(a, slot);
+    let open = b.article.as_ref().filter(|doc| doc.id == id);
+    let body = open.map(article_markdown);
+    let waiting = body.is_none();
+    b.picker = Some(article_topics::Picker::new(
+        article_topics::For::Article(id.clone()),
+        title,
+        topics,
+        body,
+    ));
+    if waiting {
+        job(
+            a,
+            move |db| Ok(db.document(&id).ok()),
+            move |a, doc| {
+                let picker = board_mut(a, slot).picker.as_mut();
+                if let (Some(picker), Some(doc)) = (picker, doc) {
+                    picker.loaded(&doc.id, article_markdown(&doc));
+                }
+            },
+        );
+    }
 }
 
 pub(crate) fn is_markdown(path: &std::path::Path) -> bool {
@@ -465,10 +633,15 @@ fn load(a: &mut Atlas, slot: Slot, append: bool) {
     b.request += 1;
     let request = b.request;
     b.loading = true;
+    if !append && scope.topics() {
+        a.topic_index.changed();
+    }
+    let b = board_mut(a, slot);
     let filter = Filter {
         kind: Some(scope.kind),
         stock: scope.stock,
         query: b.query.trim().to_owned(),
+        topic: b.pick.clone(),
         offset: if append { b.items.len() } else { 0 },
         ..Filter::default()
     };
@@ -550,8 +723,29 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, slot: Slot, scope: &Scope, act: Act
             b.article = None;
         }
         Act::New => {
-            b.draft = Some(Draft::blank());
+            let mut draft = Draft::blank();
+            // Written while reading one topic, the article joins it.
+            if let Some(Pick::One(topic)) = &b.pick {
+                draft.topics.push(topic.clone());
+                draft.saved_topics.push(topic.clone());
+            }
+            b.draft = Some(draft);
         }
+        Act::Pick(pick) => {
+            narrow(b, pick);
+        }
+        Act::SetTopics(id, title, topics) => set_topics(a, slot, id, title, topics),
+        Act::DraftTopics => {
+            if let Some(draft) = &b.draft {
+                b.picker = Some(article_topics::Picker::new(
+                    article_topics::For::Draft,
+                    draft.title.clone(),
+                    draft.topics.clone(),
+                    Some(draft.body.clone()),
+                ));
+            }
+        }
+        Act::Source(topic) => article_topics::open_source(a, &topic),
         Act::Edit => {
             if let Some(doc) = &b.article {
                 b.draft = Some(Draft::from(doc));
@@ -659,7 +853,8 @@ fn read(a: &mut Atlas, ctx: &egui::Context, slot: Slot) {
         return;
     };
     let images = crate::writing::preview_images(a, &doc);
-    let mut byline = vec![doc.date.clone()];
+    let mut byline: Vec<String> = doc.topics.iter().map(|t| t.name.clone()).collect();
+    byline.push(doc.date.clone());
     byline.extend(
         doc.tags
             .split([',', ' '])
@@ -777,6 +972,7 @@ fn save(a: &mut Atlas, slot: Slot, scope: &Scope) {
     };
     doc.date = date;
     doc.tags = draft.tags.trim().to_owned();
+    doc.topics = draft.topics.clone();
     doc.body = draft.body.clone();
     doc.updated = crate::domain::now();
     let reason = if draft.base.is_some() {
@@ -851,6 +1047,7 @@ pub(crate) fn primary(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Re
     response
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw(
     b: &mut Board,
     ui: &mut egui::Ui,
@@ -858,6 +1055,7 @@ fn draw(
     reading: page_kit::Reading,
     en: bool,
     texts: &Texts,
+    counts: Option<&article_topics::Counts>,
     acts: &mut Vec<Act>,
 ) {
     // A company's board has no page header to hold ＋ 글 올리기.
@@ -873,7 +1071,7 @@ fn draw(
     if b.draft.is_some() || b.selected.is_some() {
         pane(b, ui, cache, reading, en, acts);
     } else {
-        list(b, ui, en, texts, acts);
+        list(b, ui, en, texts, counts, acts);
     }
 }
 
@@ -954,78 +1152,205 @@ fn messages(b: &mut Board, ui: &mut egui::Ui, en: bool, acts: &mut Vec<Act>) {
     }
 }
 
-fn list(b: &mut Board, ui: &mut egui::Ui, en: bool, texts: &Texts, acts: &mut Vec<Act>) {
+/// From this width the topics stand in a column beside the articles; a
+/// narrower list has them in a drop-down beside the search.
+const RAIL_FROM: f32 = 860.;
+const RAIL: f32 = 220.;
+
+fn list(
+    b: &mut Board,
+    ui: &mut egui::Ui,
+    en: bool,
+    texts: &Texts,
+    counts: Option<&article_topics::Counts>,
+    acts: &mut Vec<Act>,
+) {
     let count = page_kit::count(b.items.len(), b.more, en);
     let title = t(en, texts.list.0, texts.list.1);
+    let picked = b.pick.clone();
+    // The heading says what the list holds: the board, or one topic of it.
+    let heading = match &picked {
+        Some(pick) => format!("{title} · {}", pick.label(en)),
+        None => title.to_owned(),
+    };
+    let mut asked = None;
     page_kit::list(
         ui,
-        title,
+        &heading,
         Some(&count),
-        |_| {},
         |ui| {
-            ui.horizontal(|ui| {
-                let hint = t(en, "제목 · 본문 · 태그 검색", "Search title, text, tags");
-                let id = egui::Id::new(("md-board-search", title));
-                let search = page_kit::search(ui, &mut b.query, hint, id, 24.);
-                crate::ui_audit::mark(ui, &search, "md-board-search", "text_input");
-                if search.changed() {
-                    b.typed_at = Some(Instant::now());
-                    if b.query.is_empty() {
-                        b.typed_at = Some(Instant::now() - std::time::Duration::from_secs(1));
-                    }
-                }
-                if b.loading {
-                    ui.spinner();
-                }
-            });
-            ui.add_space(6.);
-            if b.items.is_empty() {
-                if b.loading {
-                    ui.spinner();
-                } else if !b.query.trim().is_empty() {
-                    page_kit::list_empty(
-                        ui,
-                        t(en, "검색 결과가 없습니다.", "No matching articles."),
-                        t(en, "다른 검색어로 찾아 보세요.", "Try other words."),
-                    );
-                } else {
-                    page_kit::list_empty(
-                        ui,
-                        t(en, texts.empty.0, texts.empty.1),
-                        t(en, texts.empty_note.0, texts.empty_note.1),
-                    );
-                }
-                return;
+            let Some(pick) = &picked else { return };
+            if button(ui, t(en, "전체 보기", "Show all")).clicked() {
+                asked = Some(Act::Pick(None));
             }
-            let output = egui::ScrollArea::vertical()
-                .id_salt("md-board-list")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    for item in &b.items {
-                        let selected = b.selected.as_deref() == Some(item.id.as_str());
-                        let response = row(ui, item, selected, en);
-                        if response.clicked() {
-                            acts.push(Act::Select(item.id.clone()));
-                        }
-                        if response.double_clicked() {
-                            acts.push(Act::ReadItem(item.id.clone()));
-                        }
-                        response.context_menu(|ui| row_menu(ui, item, en, acts));
+            if let Pick::One(topic) = pick {
+                let label = match topic.source {
+                    crate::domain::TopicSource::Category => {
+                        t(en, "종목 목록 열기", "Open the stock list")
                     }
-                    if b.more {
-                        ui.add_space(6.);
-                        if button(ui, t(en, "더 보기", "Show more")).clicked() {
-                            acts.push(Act::More);
-                        }
-                    }
-                });
-            page_kit::settle_scroll(ui.ctx(), &output);
+                    _ => t(en, "테마 화면 열기", "Open on Themes"),
+                };
+                let hint = t(
+                    en,
+                    "이 분류의 종목과 시세를 봅니다",
+                    "The companies in it and their prices",
+                );
+                if button(ui, label).on_hover_text(hint).clicked() {
+                    asked = Some(Act::Source(topic.clone()));
+                }
+            }
+        },
+        |ui| {
+            let wide = ui.available_width() >= RAIL_FROM;
+            let Some(counts) = counts.filter(|counts| wide && counts.total > 0) else {
+                list_body(b, ui, title, en, texts, counts, acts);
+                return;
+            };
+            let height = ui.available_height();
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(RAIL, height),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.set_width(RAIL);
+                        egui::ScrollArea::vertical()
+                            .id_salt("md-board-topics")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 2.;
+                                let clicked = article_topics::rail(ui, counts, b.pick.as_ref(), en);
+                                if let Some(pick) = clicked {
+                                    acts.push(Act::Pick(pick));
+                                }
+                            });
+                    },
+                );
+                ui.add_space(14.);
+                ui.vertical(|ui| list_body(b, ui, title, en, texts, None, acts));
+            });
         },
     );
+    acts.extend(asked);
+}
+
+/// The search and the articles. `counts` is given when the topics have no
+/// column of their own.
+fn list_body(
+    b: &mut Board,
+    ui: &mut egui::Ui,
+    title: &str,
+    en: bool,
+    texts: &Texts,
+    counts: Option<&article_topics::Counts>,
+    acts: &mut Vec<Act>,
+) {
+    let labelled = b.scope.as_ref().is_some_and(Scope::topics);
+    ui.horizontal(|ui| {
+        let hint = if labelled {
+            t(
+                en,
+                "제목 · 본문 · 태그 · 산업 · 테마 검색",
+                "Search title, text, tags, topics",
+            )
+        } else {
+            t(en, "제목 · 본문 · 태그 검색", "Search title, text, tags")
+        };
+        let id = egui::Id::new(("md-board-search", title));
+        let counts = counts.filter(|counts| counts.total > 0);
+        let room = if counts.is_some() { 200. } else { 24. };
+        let search = page_kit::search(ui, &mut b.query, hint, id, room);
+        crate::ui_audit::mark(ui, &search, "md-board-search", "text_input");
+        if search.changed() {
+            b.typed_at = Some(Instant::now());
+            if b.query.is_empty() {
+                b.typed_at = Some(Instant::now() - std::time::Duration::from_secs(1));
+            }
+        }
+        if let Some(counts) = counts {
+            let shown = b.pick.as_ref().map_or_else(
+                || t(en, "산업 · 테마 전체", "All topics").to_owned(),
+                |pick| pick.label(en).to_owned(),
+            );
+            let combo = egui::ComboBox::from_id_salt("md-board-topic")
+                .width(150.)
+                .truncate()
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    ui.set_min_width(200.);
+                    let clicked = article_topics::rail(ui, counts, b.pick.as_ref(), en);
+                    if let Some(pick) = clicked {
+                        acts.push(Act::Pick(pick));
+                        ui.close_menu();
+                    }
+                });
+            crate::ui_audit::mark(ui, &combo.response, "산업 · 테마 고르기", "combo_box");
+        }
+        if b.loading {
+            ui.spinner();
+        }
+    });
+    ui.add_space(6.);
+    if b.items.is_empty() {
+        if b.loading {
+            ui.spinner();
+        } else if !b.query.trim().is_empty() {
+            page_kit::list_empty(
+                ui,
+                t(en, "검색 결과가 없습니다.", "No matching articles."),
+                t(en, "다른 검색어로 찾아 보세요.", "Try other words."),
+            );
+        } else if b.pick.is_some() {
+            page_kit::list_empty(
+                ui,
+                t(en, "이 분류의 글이 없습니다", "No articles here"),
+                t(
+                    en,
+                    "＋ 글 올리기로 쓰면 이 분류가 붙은 새 글이 됩니다.",
+                    "An article added now takes this topic.",
+                ),
+            );
+        } else {
+            page_kit::list_empty(
+                ui,
+                t(en, texts.empty.0, texts.empty.1),
+                t(en, texts.empty_note.0, texts.empty_note.1),
+            );
+        }
+        return;
+    }
+    let output = egui::ScrollArea::vertical()
+        .id_salt("md-board-list")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for item in &b.items {
+                let selected = b.selected.as_deref() == Some(item.id.as_str());
+                let (response, lead) = row(ui, item, selected, labelled, en);
+                if lead {
+                    acts.push(set_topics_of(item));
+                } else if response.clicked() {
+                    acts.push(Act::Select(item.id.clone()));
+                }
+                if response.double_clicked() {
+                    acts.push(Act::ReadItem(item.id.clone()));
+                }
+                response.context_menu(|ui| row_menu(ui, item, labelled, en, acts));
+            }
+            if b.more {
+                ui.add_space(6.);
+                if button(ui, t(en, "더 보기", "Show more")).clicked() {
+                    acts.push(Act::More);
+                }
+            }
+        });
+    page_kit::settle_scroll(ui.ctx(), &output);
+}
+
+fn set_topics_of(item: &Summary) -> Act {
+    Act::SetTopics(item.id.clone(), item.title.clone(), item.topics.clone())
 }
 
 /// Right-click menu of one article in the list.
-fn row_menu(ui: &mut egui::Ui, item: &Summary, en: bool, acts: &mut Vec<Act>) {
+fn row_menu(ui: &mut egui::Ui, item: &Summary, labelled: bool, en: bool, acts: &mut Vec<Act>) {
     if ui
         .button(t(en, "전체 화면으로 읽기", "Read full screen"))
         .clicked()
@@ -1035,6 +1360,14 @@ fn row_menu(ui: &mut egui::Ui, item: &Summary, en: bool, acts: &mut Vec<Act>) {
     }
     if ui.button(t(en, "편집", "Edit")).clicked() {
         acts.push(Act::EditItem(item.id.clone()));
+        ui.close_menu();
+    }
+    if labelled
+        && ui
+            .button(t(en, "산업 · 테마 지정…", "Set industries and themes…"))
+            .clicked()
+    {
+        acts.push(set_topics_of(item));
         ui.close_menu();
     }
     ui.separator();
@@ -1047,7 +1380,16 @@ fn row_menu(ui: &mut egui::Ui, item: &Summary, en: bool, acts: &mut Vec<Act>) {
     }
 }
 
-fn row(ui: &mut egui::Ui, item: &Summary, selected: bool, en: bool) -> egui::Response {
+/// One article. With `labelled` its industries and themes stand in a column
+/// before it, so they line up down the list; the second value is true when
+/// that column was pressed.
+fn row(
+    ui: &mut egui::Ui,
+    item: &Summary,
+    selected: bool,
+    labelled: bool,
+    en: bool,
+) -> (egui::Response, bool) {
     let slot = ui.painter().add(egui::Shape::Noop);
     let title = if item.title.trim().is_empty() {
         t(en, "제목 없는 글", "Untitled")
@@ -1058,38 +1400,32 @@ fn row(ui: &mut egui::Ui, item: &Summary, selected: bool, en: bool) -> egui::Res
         .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 3.;
-            ui.add(
-                egui::Label::new(theme::headline(title, 14.))
-                    .truncate()
-                    .selectable(false),
-            );
-            let mut meta = item.date.clone();
-            if !item.tags.trim().is_empty() {
-                meta.push_str(" · ");
-                meta.push_str(item.tags.trim());
+            if !labelled {
+                row_text(ui, item, title);
+                return None;
             }
-            ui.add(
-                egui::Label::new(
-                    RichText::new(meta)
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
-                )
-                .truncate()
-                .selectable(false),
-            );
-            let excerpt = excerpt(&item.excerpt);
-            if !excerpt.is_empty() {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(excerpt)
-                            .small()
-                            .color(ui.visuals().weak_text_color()),
+            let width = if ui.available_width() < 640. {
+                110.
+            } else {
+                168.
+            };
+            ui.horizontal_top(|ui| {
+                let lead = ui
+                    .allocate_ui_with_layout(
+                        egui::vec2(width, 0.),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(width);
+                            article_topics::lead(ui, &item.topics, width, en);
+                        },
                     )
-                    .truncate()
-                    .selectable(false),
-                );
-            }
+                    .response
+                    .rect;
+                ui.add_space(6.);
+                ui.vertical(|ui| row_text(ui, item, title));
+                Some(lead)
+            })
+            .inner
         });
     let rect = inner.response.rect;
     let response = ui
@@ -1100,10 +1436,35 @@ fn row(ui: &mut egui::Ui, item: &Summary, selected: bool, en: bool) -> egui::Res
             "두 번 누르면 전체 화면으로 읽습니다 · 오른쪽 클릭으로 메뉴",
             "Double-click to read full screen · right-click for more",
         ));
+    let lead = inner.inner.map(|area| {
+        let area = egui::Rect::from_x_y_ranges(area.x_range(), rect.y_range());
+        let names: Vec<&str> = item.topics.iter().map(|t| t.name.as_str()).collect();
+        let hint = if names.is_empty() {
+            t(
+                en,
+                "눌러서 이 글의 산업 · 테마를 고릅니다",
+                "Press to set this article's industries and themes",
+            )
+            .to_owned()
+        } else {
+            format!(
+                "{}\n{}",
+                names.join(" · "),
+                t(en, "눌러서 고칩니다", "Press to change")
+            )
+        };
+        let lead = ui
+            .interact(area, ui.id().with(("md-lead", &item.id)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(hint);
+        crate::ui_audit::mark_scrolled(ui, &lead, &format!("산업 · 테마: {title}"), "button");
+        lead
+    });
+    let on_lead = lead.as_ref().is_some_and(egui::Response::hovered);
     let visuals = ui.visuals();
     let fill = if selected {
         visuals.selection.bg_fill
-    } else if response.hovered() {
+    } else if response.hovered() || on_lead {
         theme::tint(visuals.window_fill, visuals.strong_text_color(), 0.045)
     } else {
         egui::Color32::TRANSPARENT
@@ -1111,7 +1472,43 @@ fn row(ui: &mut egui::Ui, item: &Summary, selected: bool, en: bool) -> egui::Res
     ui.painter()
         .set(slot, egui::Shape::rect_filled(rect, 8., fill));
     crate::ui_audit::mark_scrolled(ui, &response, title, "list_item");
-    response
+    (response, lead.is_some_and(|lead| lead.clicked()))
+}
+
+/// The title, the date and tags, and the start of the text.
+fn row_text(ui: &mut egui::Ui, item: &Summary, title: &str) {
+    ui.spacing_mut().item_spacing.y = 3.;
+    ui.add(
+        egui::Label::new(theme::headline(title, 14.))
+            .truncate()
+            .selectable(false),
+    );
+    let mut meta = item.date.clone();
+    if !item.tags.trim().is_empty() {
+        meta.push_str(" · ");
+        meta.push_str(item.tags.trim());
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(meta)
+                .small()
+                .color(ui.visuals().weak_text_color()),
+        )
+        .truncate()
+        .selectable(false),
+    );
+    let excerpt = excerpt(&item.excerpt);
+    if !excerpt.is_empty() {
+        ui.add(
+            egui::Label::new(
+                RichText::new(excerpt)
+                    .small()
+                    .color(ui.visuals().weak_text_color()),
+            )
+            .truncate()
+            .selectable(false),
+        );
+    }
 }
 
 /// One line of plain text from the stored excerpt: Markdown markers and
@@ -1203,6 +1600,7 @@ fn actions(doc: &Document, ui: &mut egui::Ui, en: bool, acts: &mut Vec<Act>) {
     ));
     bar.delete = Some(true);
     let mut kinds = vec![Act::Edit, Act::Copy];
+    let topics = doc.kind == Kind::Industry;
     bar.actions.push(Action::new(t(en, "편집", "Edit")));
     bar.actions
         .push(Action::new(t(en, "Markdown 복사", "Copy Markdown")).hint(t(
@@ -1210,6 +1608,19 @@ fn actions(doc: &Document, ui: &mut egui::Ui, en: bool, acts: &mut Vec<Act>) {
             "글 전체를 Markdown으로 복사",
             "Copy the article as Markdown",
         )));
+    if topics {
+        bar.actions
+            .push(Action::new(t(en, "산업 · 테마 지정", "Set topics")).hint(t(
+                en,
+                "글 앞에 붙는 산업 · 테마 · 종목 분류를 고릅니다",
+                "Picks the industries, themes and categories of the article",
+            )));
+        kinds.push(Act::SetTopics(
+            doc.id.clone(),
+            doc.title.clone(),
+            doc.topics.clone(),
+        ));
+    }
     if !structured(doc).is_empty() {
         bar.actions
             .push(Action::new(t(en, "전체 편집기", "Full editor")));
@@ -1256,6 +1667,19 @@ fn article(
         .collect();
     let read =
         crate::reading_tools::heading(ui, reading, doc.kind.label(en), title, Some(hint), |ui| {
+            for topic in &doc.topics {
+                let colors = page_kit::industry_colors(ui.visuals(), &topic.name);
+                let pill = article_topics::pill(ui, &topic.name, 260., 13., colors)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(t(
+                        en,
+                        "이 분류의 글을 모아 봅니다",
+                        "Shows the articles on this topic",
+                    ));
+                if pill.clicked() {
+                    acts.push(Act::Pick(Some(Pick::One(topic.clone()))));
+                }
+            }
             if !doc.date.trim().is_empty() {
                 page_kit::meta(ui, &doc.date);
             }
@@ -1292,6 +1716,7 @@ fn editor(
     acts: &mut Vec<Act>,
 ) {
     let hide_preview = b.hide_preview;
+    let labelled = b.scope.as_ref().is_some_and(Scope::topics);
     let Some(draft) = b.draft.as_mut() else {
         return;
     };
@@ -1363,6 +1788,28 @@ fn editor(
                             .hint_text(t(en, "태그 (쉼표로 구분)", "Tags, comma separated")),
                     );
                 });
+                if labelled {
+                    ui.add_space(4.);
+                    ui.horizontal_wrapped(|ui| {
+                        for topic in &draft.topics {
+                            let colors = page_kit::industry_colors(ui.visuals(), &topic.name);
+                            if article_topics::pill(ui, &topic.name, 220., 13., colors).clicked() {
+                                acts.push(Act::DraftTopics);
+                            }
+                        }
+                        let label = t(en, "산업 · 테마 고르기", "Set topics");
+                        if button(ui, label).clicked() {
+                            acts.push(Act::DraftTopics);
+                        }
+                        if draft.topics.is_empty() {
+                            ui.weak(t(
+                                en,
+                                "고르면 목록에서 글 앞에 붙고, 분류별로 모아 볼 수 있습니다",
+                                "Shown before the article in the list",
+                            ));
+                        }
+                    });
+                }
                 ui.add_space(4.);
                 ui.horizontal_wrapped(|ui| {
                     if button(ui, t(en, "파일 열기", "Open file")).clicked() {

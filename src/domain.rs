@@ -47,6 +47,48 @@ pub struct Stock {
     pub unlisted: bool,
 }
 
+/// 글에 붙이는 분류가 앱의 어디에 있는 것인지.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TopicSource {
+    /// 테마 화면의 업종, 또는 종목 정보에 적은 산업.
+    Industry,
+    /// 테마 화면의 테마.
+    Theme,
+    /// 관심 · 보유 종목 목록의 분류.
+    Category,
+}
+
+impl TopicSource {
+    pub const ALL: [Self; 3] = [Self::Industry, Self::Theme, Self::Category];
+
+    /// 저장된 글자. SQL 비교에도 쓴다.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Industry => "industry",
+            Self::Theme => "theme",
+            Self::Category => "category",
+        }
+    }
+}
+
+/// 글에 붙인 산업 · 테마 · 종목 분류 하나. 같은 것인지는 `source`와 `name`으로
+/// 가린다. `no`는 테마 화면의 묶음 번호로, 그 화면을 바로 열 때만 쓴다.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Topic {
+    pub source: TopicSource,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no: Option<u32>,
+}
+
+impl PartialEq for Topic {
+    fn eq(&self, other: &Self) -> bool {
+        self.source == other.source && self.name == other.name
+    }
+}
+impl Eq for Topic {}
+
 /// 종목이 담긴 목록(보유 · 관심) 하나와 그 목록 안의 분류.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Place {
@@ -255,6 +297,10 @@ pub struct Document {
     pub date: String,
     pub body: String,
     pub tags: String,
+    /// 산업 분석글에 붙인 산업 · 테마 · 종목 분류. 비어 있으면 저장하지 않아
+    /// 붙이지 않은 글은 이전 버전과 같은 모양으로 남는다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topics: Vec<Topic>,
     pub stock_ids: Vec<String>,
     pub facts: String,
     pub interpretation: String,
@@ -322,6 +368,7 @@ impl Document {
             date: Local::now().format("%Y-%m-%d").to_string(),
             body: String::new(),
             tags: String::new(),
+            topics: vec![],
             stock_ids: vec![],
             facts: String::new(),
             interpretation: String::new(),
@@ -461,6 +508,8 @@ pub struct Summary {
     pub done: bool,
     pub excerpt: String,
     pub tags: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topics: Vec<Topic>,
     pub stock_names: String,
     pub id: String,
     pub kind: Kind,

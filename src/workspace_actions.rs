@@ -53,6 +53,7 @@ impl Feed {
                     updated: d.updated,
                     deleted: d.deleted,
                     tags: d.tags,
+                    topics: Vec::new(),
                     excerpt: d.body.chars().take(96).collect(),
                     stock_names: String::new(),
                 })

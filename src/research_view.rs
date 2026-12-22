@@ -1699,25 +1699,37 @@ const STUDY: crate::md_board::Texts = crate::md_board::Texts {
     ),
 };
 
-fn company_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
-    let tabs = [
-        a.t("개요", "Overview"),
-        a.t("종목 리뷰", "Reviews"),
-        a.t("투자 가설", "Theses"),
-        a.t("실적 및 가치", "Financials"),
-        a.t("추적 지표", "Indicators"),
-        a.t("연구 · Markdown", "Research · Markdown"),
-        a.t("타임라인", "Timeline"),
-        a.t("리포트 · PDF & Markdown", "Reports · PDF & Markdown"),
-        a.t("의사결정", "Decisions"),
-        a.t("투자 일기", "Journal"),
-        a.t("가치 평가", "Valuation"),
-        a.t("시나리오", "Scenarios"),
-        a.t("뉴스", "News"),
-        a.t("공시", "Filings"),
-        a.t("증권사 리포트", "Broker reports"),
-        a.t("모든 자료", "All materials"),
+/// The name of one tab of the company page.
+pub(crate) fn company_tab_label(tab: usize, en: bool) -> &'static str {
+    const LABELS: [(&str, &str); 16] = [
+        ("개요", "Overview"),
+        ("종목 리뷰", "Reviews"),
+        ("투자 가설", "Theses"),
+        ("실적 및 가치", "Financials"),
+        ("추적 지표", "Indicators"),
+        ("연구 · Markdown", "Research · Markdown"),
+        ("타임라인", "Timeline"),
+        ("리포트 · PDF & Markdown", "Reports · PDF & Markdown"),
+        ("의사결정", "Decisions"),
+        ("투자 일기", "Journal"),
+        ("가치 평가", "Valuation"),
+        ("시나리오", "Scenarios"),
+        ("뉴스", "News"),
+        ("공시", "Filings"),
+        ("증권사 리포트", "Broker reports"),
+        ("모든 자료", "All materials"),
     ];
+    let (ko, english) = LABELS[tab.min(LABELS.len() - 1)];
+    if en {
+        english
+    } else {
+        ko
+    }
+}
+
+fn company_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
+    let en = a.prefs.english;
+    let tabs: [&str; 16] = std::array::from_fn(|tab| company_tab_label(tab, en));
     let groups = [
         (a.t("개요", "Overview"), &[0][..]),
         (a.t("리서치", "Research"), &[7, 5]),

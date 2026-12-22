@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod app;
+pub mod article_topics;
 pub mod backup;
 mod broker_reports;
 mod broker_reports_save;

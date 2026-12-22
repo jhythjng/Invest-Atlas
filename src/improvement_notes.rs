@@ -4,7 +4,8 @@
 //!
 //! Each note is one folder holding `메모.md` and, when the capture worked,
 //! `화면.png`. Red numbered boxes drawn on the picture add `화면-표시.png`
-//! and a `## 표시` section with one line to change per number. Nothing here
+//! and a `## 표시` section with one line to change per number, each saying
+//! what kind of change it is and which element it means. Nothing here
 //! keeps a password or key: the screenshot arrives with the secret fields
 //! already painted black, and every text that is written goes through
 //! [`redact`] first.
@@ -21,6 +22,10 @@ const NOTE: &str = "메모.md";
 const HIDDEN: &str = "[가림]";
 const ERRORS: &str = "## 최근 오류";
 const MARKS: &str = "## 표시";
+const REQUEST: &str = "## 요청 내용";
+const NOW: &str = "- 지금 불편한 점: ";
+const GOAL: &str = "- 완료 기준: ";
+const NOTHING: &str = "(할 일 없음)";
 /// The most boxes one picture takes.
 pub(crate) const MAX_MARKS: usize = 20;
 /// The red of the boxes, in the app and on the saved picture.
@@ -81,6 +86,55 @@ pub(crate) struct Draft {
     pub marks: Vec<Mark>,
     /// Pixels of the picture per point of the window.
     pub scale: f32,
+    /// What is wrong now, and what must be true once it is fixed. Both may
+    /// be left empty.
+    pub problem: String,
+    pub goal: String,
+}
+
+/// The kind of change a box asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ask {
+    Text,
+    Add,
+    Move,
+    Look,
+    Remove,
+    Bug,
+}
+
+impl Ask {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Text,
+        Self::Add,
+        Self::Move,
+        Self::Look,
+        Self::Remove,
+        Self::Bug,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Text => "글자 바꾸기",
+            Self::Add => "기능 추가",
+            Self::Move => "위치·크기",
+            Self::Look => "모양",
+            Self::Remove => "없애기",
+            Self::Bug => "오류",
+        }
+    }
+
+    /// What to write in the box's line for this kind of change.
+    pub(crate) fn hint(self) -> &'static str {
+        match self {
+            Self::Text => "덧붙일 말 (선택)",
+            Self::Add => "누르면 무엇이 되면 좋을까요?",
+            Self::Move => "어디로, 얼마나 옮기거나 키울까요?",
+            Self::Look => "색 · 굵기 · 간격을 어떻게 바꿀까요?",
+            Self::Remove => "덧붙일 말 (선택)",
+            Self::Bug => "무엇을 했고, 어떻게 되어야 하나요?",
+        }
+    }
 }
 
 /// A red box on the picture and what to change there.
@@ -92,6 +146,12 @@ pub(crate) struct Mark {
     pub note: String,
     /// The words painted inside the box when the picture was taken.
     pub words: Vec<String>,
+    pub ask: Option<Ask>,
+    /// The element that was pressed to make the box, such as `버튼 ‘산업’`.
+    pub target: String,
+    /// For [`Ask::Text`]: the words now and the words wanted.
+    pub from: String,
+    pub to: String,
 }
 
 impl Mark {
@@ -100,6 +160,29 @@ impl Mark {
             rect,
             note: String::new(),
             words: Vec::new(),
+            ask: None,
+            target: String::new(),
+            from: String::new(),
+            to: String::new(),
+        }
+    }
+
+    /// The instruction in one line without the kind: the new words, the
+    /// note, or for a removal the kind itself. Empty when nothing says what
+    /// to do.
+    pub(crate) fn wish(&self) -> String {
+        let note = one_line(&self.note);
+        let (from, to) = (one_line(&self.from), one_line(&self.to));
+        let main = match self.ask {
+            Some(Ask::Text) if !to.is_empty() && from.is_empty() => format!("‘{to}’(으)로"),
+            Some(Ask::Text) if !to.is_empty() => format!("‘{from}’ → ‘{to}’"),
+            Some(Ask::Remove) if note.is_empty() => "이 부분을 없애기".into(),
+            _ => String::new(),
+        };
+        match (main.is_empty(), note.is_empty()) {
+            (true, _) => note,
+            (false, true) => main,
+            (false, false) => format!("{main} · {note}"),
         }
     }
 }
@@ -117,6 +200,11 @@ pub(crate) struct Entry {
     pub marks: usize,
     /// `화면-표시.png` is there.
     pub marked: bool,
+    /// Boxes that do not say what to do.
+    pub blank: usize,
+    /// The kinds of change asked for, in the order they appear.
+    pub asks: Vec<&'static str>,
+    pub goal: String,
 }
 
 impl Entry {
@@ -173,6 +261,16 @@ pub(crate) fn save(root: &Path, draft: &Draft) -> anyhow::Result<PathBuf> {
     for detail in &draft.details {
         text.push_str(&format!("- {}\n", one_line(&clean(detail))));
     }
+    let problem = one_line(&clean(&draft.problem));
+    let goal = one_line(&clean(&draft.goal));
+    if !problem.is_empty() || !goal.is_empty() {
+        text.push_str(&format!("\n{REQUEST}\n\n"));
+        for (label, line) in [(NOW, &problem), (GOAL, &goal)] {
+            if !line.is_empty() {
+                text.push_str(&format!("{label}{line}\n"));
+            }
+        }
+    }
     text.push_str(&format!("\n{ERRORS}\n\n"));
     if draft.errors.is_empty() {
         text.push_str("없음\n");
@@ -187,21 +285,27 @@ pub(crate) fn save(root: &Path, draft: &Draft) -> anyhow::Result<PathBuf> {
         }
         text.push_str(". 위치는 창 왼쪽 위에서 잰 pt입니다.\n\n");
         for (index, mark) in draft.marks.iter().enumerate() {
-            let note = one_line(&clean(&mark.note));
+            let mut note = one_line(&clean(&mark.wish()));
+            if note.is_empty() {
+                note = NOTHING.into();
+            }
+            if let Some(ask) = mark.ask {
+                note = format!("[{}] {note}", ask.label());
+            }
             let rect = mark.rect;
             text.push_str(&format!(
                 "{}. {}\n   - 위치: x {:.0}, y {:.0}, 너비 {:.0}, 높이 {:.0}\n",
                 index + 1,
-                if note.is_empty() {
-                    "(할 일 없음)"
-                } else {
-                    &note
-                },
+                note,
                 rect.left(),
                 rect.top(),
                 rect.width(),
                 rect.height()
             ));
+            let target = one_line(&clean(&mark.target));
+            if !target.is_empty() {
+                text.push_str(&format!("   - 고른 요소: {target}\n"));
+            }
             let words = box_words(&mark.words, &clean);
             if !words.is_empty() {
                 text.push_str(&format!("   - 상자 안 글자: {words}\n"));
@@ -301,6 +405,9 @@ fn parse(text: &str) -> Entry {
         image: false,
         marks: 0,
         marked: false,
+        blank: 0,
+        asks: Vec::new(),
+        goal: String::new(),
     };
     // `## 최근 오류` counts its items, `## 표시` its numbered boxes; a
     // section this version does not know is passed over.
@@ -314,12 +421,27 @@ fn parse(text: &str) -> Entry {
             section = match line.trim() {
                 ERRORS => ERRORS,
                 MARKS => MARKS,
+                REQUEST => REQUEST,
                 _ => "",
             };
         } else if section == ERRORS {
             entry.errors += usize::from(line.starts_with("- "));
         } else if section == MARKS {
-            entry.marks += usize::from(numbered(line));
+            if let Some(text) = numbered(line) {
+                entry.marks += 1;
+                entry.blank += usize::from(text.ends_with(NOTHING));
+                let ask = Ask::ALL
+                    .into_iter()
+                    .map(Ask::label)
+                    .find(|label| text.starts_with(&format!("[{label}]")));
+                if let Some(ask) = ask.filter(|ask| !entry.asks.contains(ask)) {
+                    entry.asks.push(ask);
+                }
+            }
+        } else if section == REQUEST {
+            if let Some(goal) = line.strip_prefix(GOAL) {
+                entry.goal = goal.trim().to_owned();
+            }
         } else if let Some(screen) = line.strip_prefix("- 화면: ") {
             entry.screen = screen.trim().to_owned();
         } else if let Some(when) = line.strip_prefix("- 시각: ") {
@@ -329,10 +451,11 @@ fn parse(text: &str) -> Entry {
     entry
 }
 
-/// `3. 할 일`: a numbered item at the start of the line.
-fn numbered(line: &str) -> bool {
+/// `3. 할 일`: the text of a numbered item at the start of the line.
+fn numbered(line: &str) -> Option<&str> {
     line.split_once(". ")
-        .is_some_and(|(number, _)| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+        .filter(|(number, _)| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
+        .map(|(_, text)| text)
 }
 
 /// One Markdown text that hands every note in `entries` over at once: each
@@ -345,7 +468,7 @@ pub(crate) fn instructions(
     now: chrono::DateTime<chrono::Local>,
 ) -> String {
     let mut text = format!(
-        "# Investment Atlas 개선 지시서\n\n{} {}건 · {} 기준. 번호마다 화면 한 곳의 고칠 점이고, 사진은 데이터 폴더의 `{FOLDER}/{}/` 아래 각 메모 폴더에 있습니다.\n",
+        "# Investment Atlas 개선 지시서\n\n{} {}건 · {} 기준. 번호마다 화면 한 곳의 고칠 점입니다. ‘표시’의 번호는 사진의 빨간 상자 번호이고, [ ] 안은 바꾸는 종류, ‘고른 요소’와 ‘상자 안 글자’는 화면에서 찾을 단서입니다. ‘완료 기준’이 있으면 그 상태가 되어야 끝난 것입니다. 사진은 데이터 폴더의 `{FOLDER}/{}/` 아래 각 메모 폴더에 있습니다.\n",
         bin.name(),
         entries.len(),
         now.format("%Y-%m-%d %H:%M"),
@@ -381,6 +504,18 @@ pub(crate) fn instructions(
                 text.push('\n');
             }
         }
+    }
+    // Ends with one line per note to tick off, so none is passed over.
+    text.push_str("\n## 확인 목록\n\n");
+    for (index, entry) in entries.iter().enumerate() {
+        text.push_str(&format!("- [ ] {}. {}", index + 1, entry.memo));
+        if entry.marks > 0 {
+            text.push_str(&format!(" · 표시 {}곳", entry.marks));
+        }
+        if !entry.goal.is_empty() {
+            text.push_str(&format!(" · 완료 기준: {}", entry.goal));
+        }
+        text.push('\n');
     }
     redact(&text, &[], home().as_deref())
 }
@@ -617,6 +752,10 @@ fn after_keys(text: &str) -> String {
 
 /// Length in bytes of a value that runs to the next space or delimiter.
 fn value_end(text: &str) -> usize {
+    // Hidden already; anything stuck to it is still part of the value.
+    if let Some(rest) = text.strip_prefix(HIDDEN) {
+        return HIDDEN.len() + value_end(rest);
+    }
     text.find(|c: char| {
         c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | '&' | ')' | '}' | ']' | '>')
     })
@@ -841,6 +980,8 @@ mod tests {
             ],
             marks: Vec::new(),
             scale: 1.,
+            problem: String::new(),
+            goal: String::new(),
         }
     }
 
@@ -1014,6 +1155,7 @@ mod tests {
                     "이름순".into(),
                     "0123456789abcdef0123456789abcdef".into(),
                 ],
+                ..Mark::new(Rect::ZERO)
             },
             Mark::new(Rect::from_min_max(
                 egui::pos2(70., 5.),
@@ -1061,6 +1203,54 @@ mod tests {
         assert!(!folder.join("화면-표시.png").exists());
         let text = std::fs::read_to_string(folder.join("메모.md")).unwrap();
         assert!(text.contains("빨간 상자 2곳. 위치는"), "{text}");
+    }
+
+    #[test]
+    fn a_box_says_what_kind_of_change_which_element_and_when_it_is_done() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = Rect::from_min_max(egui::pos2(20., 30.), egui::pos2(60., 50.));
+        let mut note = draft("탭 이름");
+        note.problem = "테마 글을 둘 곳이\n없음, 비밀번호: pa55word!".into();
+        note.goal = "탭과 제목이 함께 바뀜".into();
+        let mark = |ask| Mark {
+            ask: Some(ask),
+            ..Mark::new(at)
+        };
+        note.marks = vec![
+            Mark {
+                target: "버튼 ‘산업’".into(),
+                from: "산업".into(),
+                to: "산업 테마".into(),
+                note: "영어도 함께".into(),
+                ..mark(Ask::Text)
+            },
+            mark(Ask::Remove),
+            mark(Ask::Add),
+        ];
+        assert_eq!(note.marks[2].wish(), "");
+        let folder = save(dir.path(), &note).unwrap();
+        let text = std::fs::read_to_string(folder.join("메모.md")).unwrap();
+        for line in [
+            "## 요청 내용",
+            "- 지금 불편한 점: 테마 글을 둘 곳이 없음, 비밀번호: [가림]",
+            "- 완료 기준: 탭과 제목이 함께 바뀜",
+            "1. [글자 바꾸기] ‘산업’ → ‘산업 테마’ · 영어도 함께",
+            "   - 고른 요소: 버튼 ‘산업’",
+            "2. [없애기] 이 부분을 없애기",
+            "3. [기능 추가] (할 일 없음)",
+        ] {
+            assert!(text.lines().any(|kept| kept == line), "{line}\n{text}");
+        }
+        let entries = list(dir.path(), Bin::Open).unwrap();
+        let entry = &entries[0];
+        assert_eq!((entry.marks, entry.blank), (3, 1));
+        assert_eq!(entry.asks, ["글자 바꾸기", "없애기", "기능 추가"]);
+        assert_eq!(entry.goal, "탭과 제목이 함께 바뀜");
+        let sheet = instructions(Bin::Open, &entries, when());
+        assert!(
+            sheet.ends_with("- [ ] 1. 탭 이름 · 표시 3곳 · 완료 기준: 탭과 제목이 함께 바뀜\n"),
+            "{sheet}"
+        );
     }
 
     #[test]

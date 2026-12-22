@@ -912,8 +912,22 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                             Drag("표시할 사진", "표시 완료", 0.),
                             "1번에서 고칠 점",
                         ),
+                        // The kind of change is chosen by name; its line
+                        // then takes the keys.
+                        step(
+                            "kind",
+                            Click("1번 위치·크기"),
+                            "어디로, 얼마나 옮기거나 키울까요?",
+                        ),
                         step("noted", Paste("정렬 버튼을 표 위로"), "정렬 버튼을 표 위로"),
                         step("marked", Click("표시 완료"), "표시 고치기"),
+                        step("more", Click("더 구체적으로"), "이렇게 되면 완료"),
+                        step("goal", Click("이렇게 되면 완료"), "이렇게 되면 완료"),
+                        step(
+                            "goal-typed",
+                            Paste("정렬 버튼이 늘 보임"),
+                            "정렬 버튼이 늘 보임",
+                        ),
                         step(
                             "focus",
                             Click("improvement-memo"),
@@ -924,7 +938,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                             Paste("정렬 버튼이 화면 밖으로 밀"),
                             "정렬 버튼이 화면 밖으로 밀",
                         ),
-                        step("composing", Compose("림"), "최근 오류 없음"),
+                        step("composing", Compose("림"), "표시 고치기"),
                         // Enter that ends the syllable saves the whole line.
                         step(
                             "saved",
@@ -933,6 +947,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         ),
                         step("settings", Open(View::Settings(7)), "개선요청 1건"),
                         step("list", Click("목록 보기"), "표시 1곳"),
+                        step("one", Click("이 지시서 복사"), "지시서를 복사했습니다"),
                         step("sheet", Click("지시서 복사"), "지시서를 복사했습니다"),
                         step("moved", Click("완료로 옮기기"), "개선요청이 없습니다"),
                         step("done", Click("완료 1"), "다시 요청으로"),
@@ -1530,6 +1545,29 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         step("read", Click("설비 투자와 금리 점검"), "Markdown 복사"),
                     ],
                 );
+                // The label before an industry article opens the names the app
+                // already knows; the one picked stands before the title.
+                add_detail(
+                    "topics",
+                    true,
+                    vec![
+                        step("list", Open(View::Main(Page::Research)), "매크로 분석글"),
+                        step("industry", Click("산업 테마"), "첨단 소재 수요 점검"),
+                        step(
+                            "picker",
+                            Click("산업 · 테마: 첨단 소재 수요 점검"),
+                            "산업 · 테마 지정",
+                        ),
+                        step("typed", Paste("없는 이름"), "찾는 이름이 없습니다"),
+                        step("searched", Replace("첨단"), "첨단 소재"),
+                        step("picked", Chord(Modifiers::NONE, Key::Enter), "첨단 소재 ×"),
+                        step(
+                            "saved",
+                            Click("산업 · 테마 저장"),
+                            "산업 · 테마를 저장했습니다",
+                        ),
+                    ],
+                );
                 // Searching runs first, while narrow windows still show the
                 // list; the two saves after it leave an article open.
                 add_detail(
@@ -1598,7 +1636,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         // The page title, not the list heading: a narrow
                         // window shows the open article in the list's place.
                         step("macro", Click("매크로"), "매크로 분석"),
-                        step("industry", Click("산업"), "산업 분석"),
+                        step("industry", Click("산업 테마"), "산업 테마 분석"),
                     ],
                 );
                 add_detail(
@@ -2189,6 +2227,31 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         step("focus", Click("이름으로 찾기"), "가상 자동차부품"),
                         step("search", Paste("반도"), "가상 반도체"),
                         step("none", Paste("없는"), "들어간 이름이 없습니다"),
+                    ],
+                );
+                // An article started on a theme carries it, and the theme
+                // then leads back to the articles on it.
+                add_detail(
+                    "own-articles",
+                    false,
+                    vec![
+                        step("tiles", Open(View::Main(Page::Themes)), "가상 로봇 부품"),
+                        step("open", Click("가상 로봇 부품"), "＋ 분석글 올리기"),
+                        step("draft", Click("＋ 분석글 올리기"), "Ctrl+S 저장"),
+                        step(
+                            "pasted",
+                            Paste("# 로봇 부품 수요 점검\n\n합성 본문입니다."),
+                            "로봇 부품 수요 점검",
+                        ),
+                        step("saved", Chord(Modifiers::CTRL, Key::S), "Markdown 복사"),
+                        step(
+                            "tiles-again",
+                            Open(View::Main(Page::Themes)),
+                            "가상 로봇 부품",
+                        ),
+                        step("open-again", Click("가상 로봇 부품"), "내 분석글 1건"),
+                        step("listed", Click("내 분석글 1건"), "테마 화면 열기"),
+                        step("source", Click("테마 화면 열기"), "한빛로보틱스"),
                     ],
                 );
                 add_detail(

@@ -262,6 +262,7 @@ impl Runner {
                 }
                 if page == Page::Research {
                     a.prefs.layout.research_reports = false;
+                    a.prefs.layout.research_industry = false;
                     crate::md_board::enter(a, crate::md_board::Slot::Research);
                     crate::md_board::close_post(a, crate::md_board::Slot::Research);
                 }

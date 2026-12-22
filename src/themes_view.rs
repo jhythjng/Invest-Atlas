@@ -90,6 +90,90 @@ impl View {
     }
 }
 
+/// Opens one group from another screen. A name no list knows any more is put
+/// in the search box, so the reader sees what was looked for.
+pub(crate) fn open_group(a: &mut Atlas, board: Board, name: &str, no: Option<u32>) {
+    a.navigate(Page::Themes);
+    let known = a
+        .themes
+        .list(board)
+        .data
+        .and_then(|list| list.groups.iter().find(|g| g.name == name).map(|g| g.no));
+    a.themes_view.board = board;
+    a.themes_view.notice = None;
+    match known.or(no) {
+        Some(no) => a.themes_view.open = Some((board, no)),
+        None => {
+            a.themes_view.open = None;
+            a.themes_view.query = name.to_owned();
+        }
+    }
+}
+
+/// The board or the open group, for the name of the screen in a note.
+pub(crate) fn place(a: &Atlas) -> String {
+    let view = &a.themes_view;
+    let board = |board: Board| match board {
+        Board::Theme => "테마",
+        Board::Industry => "업종",
+        Board::Market => "전체 종목",
+    };
+    match view.open {
+        Some((of, no)) => match a.themes.group_name(of, no) {
+            Some(name) => format!("{} · {name}", board(of)),
+            None => board(of).to_owned(),
+        },
+        None => board(view.board).to_owned(),
+    }
+}
+
+/// The user's own industry and theme articles on the group shown, or a way
+/// to start one.
+fn articles(a: &mut Atlas, ui: &mut egui::Ui, board: Board, no: u32, name: &str) {
+    use crate::domain::{Topic, TopicSource};
+    let source = match board {
+        Board::Theme => TopicSource::Theme,
+        Board::Industry => TopicSource::Industry,
+        Board::Market => return,
+    };
+    let en = a.prefs.english;
+    let topic = Topic {
+        source,
+        name: name.to_owned(),
+        no: Some(no),
+    };
+    let count = crate::article_topics::counts(a).map_or(0, |counts| counts.of(&topic));
+    let (label, hint) = if count > 0 {
+        (
+            if en {
+                format!("My articles {count}")
+            } else {
+                format!("내 분석글 {count}건")
+            },
+            t(
+                en,
+                "리서치 라이브러리에서 이 분류의 글만 모아 봅니다",
+                "Shows your articles on this group in the research library",
+            ),
+        )
+    } else {
+        (
+            t(en, "＋ 분석글 올리기", "＋ Add article").to_owned(),
+            t(
+                en,
+                "이 분류를 붙인 새 글을 리서치 라이브러리에서 씁니다",
+                "Starts an article on this group in the research library",
+            ),
+        )
+    };
+    let button = ui.button(&label).on_hover_text(hint);
+    crate::ui_audit::mark(ui, &button, &label, "button");
+    if button.clicked() {
+        crate::research_library::open_topic(a, topic, count == 0);
+    }
+    ui.add_space(10.);
+}
+
 fn on_page(a: &Atlas) -> bool {
     a.prefs.page == Page::Themes && a.active_stock.is_none()
 }
@@ -877,6 +961,7 @@ fn detail(a: &mut Atlas, ui: &mut egui::Ui, board: Board, no: u32) {
     ui.add_space(10.);
     if let Some(group) = &group {
         group_line(ui, group, state.data.as_deref(), en, local);
+        articles(a, ui, board, no, &group.name);
     }
     if let Some(notice) = a.themes_view.notice.clone() {
         if page_kit::banner(

@@ -71,6 +71,11 @@ pub(crate) struct View {
 }
 
 impl View {
+    /// Shows one category's tab when the list is next opened.
+    pub(crate) fn show_category(&mut self, name: &str) {
+        self.category = Some(name.to_owned());
+    }
+
     /// A column header click: sort, then the other way, then back to
     /// the user's order.
     fn set_sort(&mut self, sort: Sort) {

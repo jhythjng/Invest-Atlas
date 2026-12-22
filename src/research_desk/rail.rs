@@ -570,6 +570,7 @@ mod tests {
             updated: String::new(),
             deleted: false,
             tags: String::new(),
+            topics: Vec::new(),
             excerpt: String::new(),
             stock_names: String::new(),
         };
