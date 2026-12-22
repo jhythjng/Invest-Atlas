@@ -250,7 +250,7 @@ fn pdf_search(a: &mut Atlas, ui: &mut egui::Ui, report: &str, hash: &str) {
     let submit = ui
         .horizontal_wrapped(|ui| {
             let edit = ui.add(
-                egui::TextEdit::singleline(&mut reader.search)
+                crate::theme::field(&mut reader.search)
                     .desired_width(205.)
                     .hint_text("PDF 본문 검색"),
             );
@@ -352,7 +352,7 @@ fn page_tools(a: &mut Atlas, ui: &mut egui::Ui, id: &str, page: i32) {
                         ui.ctx().copy_text(read.text.clone());
                     }
                     let mut text = read.text.as_str();
-                    let selection = egui::TextEdit::multiline(&mut text)
+                    let selection = crate::theme::area(&mut text)
                         .desired_width(ui.available_width())
                         .desired_rows(6)
                         .show(ui);
@@ -364,7 +364,7 @@ fn page_tools(a: &mut Atlas, ui: &mut egui::Ui, id: &str, page: i32) {
                         }
                     }
                 }
-                ui.text_edit_multiline(&mut a.library.quote);
+                ui.add(crate::theme::area(&mut a.library.quote));
                 if ui.small_button("이 페이지를 연구 노트에 인용").clicked() {
                     a.library.tab = 7;
                 }

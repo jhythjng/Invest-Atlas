@@ -145,7 +145,7 @@ pub(super) fn toolbar(a: &mut Atlas, ui: &mut egui::Ui) {
         ui.menu_button("새 보기 저장", |ui| {
             ui.label("검색 · 필터 · 정렬 · 표시 방식 저장");
             let edit = ui.add(
-                egui::TextEdit::singleline(&mut a.prefs.library.search_name)
+                crate::theme::field(&mut a.prefs.library.search_name)
                     .hint_text("보기 이름")
                     .char_limit(48),
             );
@@ -352,6 +352,7 @@ fn card(
                         egui::Button::new(galley)
                             .frame(false)
                             .selected(selected)
+                            .corner_radius(crate::theme::RADIUS_CONTROL)
                             .sense(if moving {
                                 egui::Sense::click()
                             } else {
@@ -380,8 +381,7 @@ fn card(
                 };
                 ui.horizontal(|ui| {
                     let mut checked = a.library.checked.contains(&row.id);
-                    if ui
-                        .checkbox(&mut checked, "")
+                    if crate::theme::check(ui, &mut checked, "")
                         .on_hover_text("일괄 작업에 포함")
                         .changed()
                     {

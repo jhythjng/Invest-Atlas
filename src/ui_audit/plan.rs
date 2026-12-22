@@ -424,7 +424,10 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
             let mut steps = if menu.id == "note" {
                 vec![
                     step("list", Open(View::Main(menu.page)), "모든 자료"),
-                    step("all-notes", Click("모든 자료"), title),
+                    step("all-notes", Click("모든 자료"), "저장된 기록"),
+                    // Below the fold of a short window once other scenarios
+                    // have added notes.
+                    step("note-visible", ScrollTo(title), title),
                 ]
             } else if menu.id == "thesis" {
                 vec![
@@ -1022,7 +1025,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                                 step(
                                     "list-closed",
                                     Chord(Modifiers::NONE, Key::Escape),
-                                    "본문 글꼴",
+                                    "화면 글꼴",
                                 ),
                                 step("view-menu", Click("보기 ▼"), "글꼴과 크기 설정…"),
                                 // Closed again: the menu stays open across
@@ -1481,6 +1484,28 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         step("saved", Click("저장"), "저장했습니다"),
                     ],
                 );
+                add_detail(
+                    "review-compare",
+                    false,
+                    vec![
+                        step("company", Open(View::Company(0)), "내 코멘트"),
+                        step("tools-menu", Click("분석 도구 ▼"), "리뷰 비교"),
+                        step("compare", Click("리뷰 비교"), "첫 번째 시점 고르기"),
+                        step(
+                            "first-list",
+                            Click("첫 번째 시점 고르기"),
+                            "첫 번째 시점 · 1번째 리뷰",
+                        ),
+                        step("first", Click("첫 번째 시점 · 1번째 리뷰"), "리뷰 열기"),
+                        step(
+                            "second-list",
+                            Click("두 번째 시점 고르기"),
+                            "두 번째 시점 · 2번째 리뷰",
+                        ),
+                        step("second", Click("두 번째 시점 · 2번째 리뷰"), "숫자의 변화"),
+                        step("text", ScrollTo("구간 이동 ▼"), "글의 변화"),
+                    ],
+                );
                 // Ctrl+V on the tab, outside any field, starts a new report.
                 add_detail(
                     "report-paste",
@@ -1818,6 +1843,11 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         step(
                             "outline-lower",
                             ScrollAt("목차 항목", -1200.),
+                            "분기별 추가 근거 12",
+                        ),
+                        step(
+                            "outline-item",
+                            ScrollTo("분기별 추가 근거 14"),
                             "분기별 추가 근거 14",
                         ),
                         step(
@@ -2476,7 +2506,8 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                     step("more", Click("더보기"), "삭제"),
                     step("confirm", Click("삭제"), "삭제 확인"),
                     step("deleted", Click("삭제 확정"), "삭제 취소"),
-                    step("undone", Click("삭제 취소"), title),
+                    step("undone", Click("삭제 취소"), "복구했습니다."),
+                    step("post-visible", ScrollTo(title), title),
                     step("reading-restored", Click(title), "읽기 본문 제목"),
                 ],
             );

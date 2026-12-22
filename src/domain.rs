@@ -9,6 +9,29 @@ pub fn now() -> String {
     Utc::now().to_rfc3339()
 }
 
+/// A stored UTC time as a person reads it here: local date and minute.
+/// Text that is not a stored time comes back unchanged.
+pub fn local_time(stamp: &str) -> String {
+    local(stamp, "%Y-%m-%d %H:%M")
+}
+
+/// The local calendar day of a stored UTC time. Its first ten characters are
+/// the UTC day, which in Korea is yesterday until nine in the morning.
+pub fn local_day(stamp: &str) -> String {
+    local(stamp, "%Y-%m-%d")
+}
+
+fn local(stamp: &str, format: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(stamp).map_or_else(
+        |_| stamp.to_owned(),
+        |time| {
+            time.with_timezone(&chrono::Local)
+                .format(format)
+                .to_string()
+        },
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Stock {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -226,6 +249,48 @@ pub struct Section {
     pub sources: String,
     pub next_review: String,
 }
+impl Section {
+    fn fields(&self) -> [(&'static str, &str); 9] {
+        [
+            ("사실", &self.facts),
+            ("해석", &self.interpretation),
+            ("예상", &self.forecast),
+            ("반대 증거", &self.counter),
+            ("불확실성", &self.uncertainty),
+            ("변화", &self.changes),
+            ("변경 조건", &self.condition),
+            ("출처", &self.sources),
+            ("다음 검토", &self.next_review),
+        ]
+    }
+
+    /// Whether anything was scored or written here.
+    pub(crate) fn assessed(&self) -> bool {
+        self.score.is_some()
+            || self
+                .fields()
+                .iter()
+                .any(|(_, text)| !text.trim().is_empty())
+    }
+
+    /// The section as Markdown, with the fields that were filled in.
+    fn markdown(&self) -> String {
+        let score = self
+            .score
+            .map_or_else(|| "미평가".into(), |score| score.to_string());
+        let mut out = format!(
+            "\n## {}\n점수: {score}, 가중치: {}, 확신도: {}\n",
+            self.name, self.weight, self.confidence
+        );
+        for (label, text) in self.fields() {
+            if !text.trim().is_empty() {
+                out.push_str(&format!("\n{label}: {text}\n"));
+            }
+        }
+        out
+    }
+}
+
 pub fn sections() -> Vec<Section> {
     [
         ("거시경제", 8.),
@@ -420,7 +485,7 @@ impl Document {
     }
     pub fn display_title(&self) -> &str {
         if self.title.trim().is_empty() {
-            "제목 없는 기록 / Untitled"
+            "제목 없는 기록"
         } else {
             &self.title
         }
@@ -488,7 +553,7 @@ impl Document {
             }
         }
         for s in &self.sections {
-            out.push_str(&format!("\n## {}\n점수: {:?}, 가중치: {}, 확신도: {}\n\n사실: {}\n\n해석: {}\n\n예상: {}\n\n반대 증거: {}\n\n불확실성: {}\n\n변화: {}\n\n변경 조건: {}\n\n출처: {}\n\n다음 검토: {}\n",s.name,s.score,s.weight,s.confidence,s.facts,s.interpretation,s.forecast,s.counter,s.uncertainty,s.changes,s.condition,s.sources,s.next_review));
+            out.push_str(&s.markdown());
         }
         out
     }
@@ -598,4 +663,40 @@ pub struct Export {
     pub versions: Vec<Version>,
     pub templates: Vec<Template>,
     pub attachments: Vec<Attachment>,
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::{local_day, local_time};
+
+    #[test]
+    fn stored_times_show_the_local_day_and_other_text_is_left_alone() {
+        let stamp = "2026-12-21T23:30:00Z";
+        let here = chrono::DateTime::parse_from_rfc3339(stamp)
+            .unwrap()
+            .with_timezone(&chrono::Local);
+        assert_eq!(local_time(stamp), here.format("%Y-%m-%d %H:%M").to_string());
+        assert_eq!(local_day(stamp), here.format("%Y-%m-%d").to_string());
+        // The same instant written with Korea's offset shows the same time.
+        assert_eq!(local_time("2026-12-22T08:30:00+09:00"), local_time(stamp));
+        assert_eq!(local_time("2026-12-22"), "2026-12-22");
+        assert_eq!(local_day(""), "");
+    }
+
+    #[test]
+    fn a_review_section_exports_only_what_was_written() {
+        let mut section = super::sections().remove(0);
+        assert!(!section.assessed());
+        assert_eq!(
+            section.markdown(),
+            "\n## 거시경제\n점수: 미평가, 가중치: 8, 확신도: 50\n"
+        );
+        section.score = Some(7.5);
+        section.facts = "금리 동결".into();
+        assert!(section.assessed());
+        assert_eq!(
+            section.markdown(),
+            "\n## 거시경제\n점수: 7.5, 가중치: 8, 확신도: 50\n\n사실: 금리 동결\n"
+        );
+    }
 }

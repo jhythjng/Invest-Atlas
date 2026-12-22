@@ -669,6 +669,7 @@ pub(crate) fn show(ui: &mut egui::Ui, fullscreen: bool) -> bool {
         .add(
             egui::Button::new(RichText::new("Aa").strong())
                 .selected(state.settings)
+                .corner_radius(crate::theme::RADIUS_CONTROL)
                 .min_size(vec2(CONTROL + 8., CONTROL)),
         )
         .on_hover_text(t(

@@ -133,12 +133,35 @@ pub(crate) fn section_navigation(a: &mut Atlas, ui: &mut egui::Ui) {
             let active = a.prefs.page == page;
             if ui.selectable_label(active, a.t(ko, en)).clicked() {
                 if !active {
-                    a.navigate(page);
+                    open_tool(a, page);
                 }
                 ui.close_menu();
             }
         }
     });
+}
+
+/// Opens an analysis tool for the company on screen: its own calculator tab,
+/// or the comparison of its reviews. Without one, the general page.
+fn open_tool(a: &mut Atlas, page: Page) {
+    let stock = a.active_stock.clone();
+    if let Some(id) = stock.as_ref().filter(|_| a.editor.is_some()) {
+        // Saves and closes the record being written on the company page.
+        crate::workspace::open_stock(a, id);
+    }
+    match (stock, page) {
+        (Some(_), Page::Valuation) => {
+            crate::research_view::select_company_tab(a, crate::calculators::VALUATION_TAB)
+        }
+        (Some(_), Page::Scenarios) => {
+            crate::research_view::select_company_tab(a, crate::calculators::SCENARIO_TAB)
+        }
+        (Some(stock), Page::Compare) => {
+            a.navigate(page);
+            a.switch_comparison_company(stock);
+        }
+        _ => a.navigate(page),
+    }
 }
 
 #[derive(Clone)]
@@ -564,7 +587,10 @@ fn palette_row(ui: &mut egui::Ui, item: &PaletteItem, selected: bool) -> egui::R
     let height = if item.detail.is_empty() { 32. } else { 48. };
     let response = ui.add_sized(
         [ui.available_width(), height],
-        egui::Button::new("").frame(false).selected(selected),
+        egui::Button::new("")
+            .frame(false)
+            .selected(selected)
+            .corner_radius(crate::theme::RADIUS_CONTROL),
     );
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, &item.title)
@@ -651,12 +677,12 @@ pub fn overlays(a: &mut Atlas, ctx: &egui::Context) {
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut a.desk.capture_title)
+                    crate::theme::field(&mut a.desk.capture_title)
                         .desired_width(f32::INFINITY)
                         .hint_text("제목 (선택)"),
                 );
                 ui.add(
-                    egui::TextEdit::multiline(&mut a.desk.capture_text)
+                    crate::theme::area(&mut a.desk.capture_text)
                         .desired_rows(6)
                         .desired_width(f32::INFINITY)
                         .hint_text("텍스트 또는 URL을 붙여넣으세요."),
@@ -926,14 +952,55 @@ fn run_action(a: &mut Atlas, ctx: &egui::Context, action: Action) {
 
 pub(crate) fn show_search(a: &mut Atlas, ui: &mut egui::Ui) {
     theme::constrain(ui, 1220.);
-    ui.heading(a.t("전체 검색", "Global search"));
-    let ctx = ui.ctx().clone();
-    let entry = ui.add(
-        egui::TextEdit::singleline(&mut a.palette_query)
-            .id_salt("global-search-input")
-            .desired_width(f32::INFINITY)
-            .hint_text("제목, 본문, 종목 또는 명령"),
+    crate::page_kit::header(
+        ui,
+        a.t("빠른 찾기", "Quick find"),
+        a.t("전체 검색", "Global search"),
+        a.t(
+            "종목 · 기록 · 리서치 · 명령을 한 번에 찾습니다. ↑↓로 옮기고 Enter로 엽니다.",
+            "Companies, records, research and commands. ↑↓ to move, Enter to open.",
+        ),
+        |_| {},
     );
+    ui.add_space(crate::page_kit::GAP - ui.spacing().item_spacing.y);
+    let ctx = ui.ctx().clone();
+    let filter_id = ui.make_persistent_id("search-result-type");
+    let mut filter = ui
+        .data(|data| data.get_temp::<Option<PaletteGroup>>(filter_id))
+        .flatten();
+    let before = filter;
+    let entry = ui
+        .horizontal(|ui| {
+            const KIND: f32 = 150.;
+            // `desired_width` leaves out the field's own side margins.
+            let room = ui.available_width() - KIND - ui.spacing().item_spacing.x - 20.;
+            let entry = ui.add(
+                crate::theme::field(&mut a.palette_query)
+                    .id_salt("global-search-input")
+                    .desired_width(room)
+                    .hint_text("제목, 본문, 종목 또는 명령"),
+            );
+            egui::ComboBox::from_id_salt("search-result-filter")
+                .width(KIND)
+                .selected_text(filter.map_or("모든 결과", |g| g.title(a)))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut filter, None, "모든 결과");
+                    for g in [
+                        PaletteGroup::Stocks,
+                        PaletteGroup::Documents,
+                        PaletteGroup::Theses,
+                        PaletteGroup::Journals,
+                        PaletteGroup::Research,
+                        PaletteGroup::Indicators,
+                        PaletteGroup::Navigation,
+                        PaletteGroup::Commands,
+                    ] {
+                        ui.selectable_value(&mut filter, Some(g), g.title(a));
+                    }
+                });
+            entry
+        })
+        .inner;
     // The palette laid over this page (Ctrl+K) keeps the focus and the
     // arrow, Enter and Esc keys; the page drew first and took them.
     let overlay = a.palette;
@@ -949,28 +1016,6 @@ pub(crate) fn show_search(a: &mut Atlas, ui: &mut egui::Ui) {
         return;
     }
     facets::controls(a, ui);
-    let filter_id = ui.make_persistent_id("search-result-type");
-    let mut filter = ui
-        .data(|data| data.get_temp::<Option<PaletteGroup>>(filter_id))
-        .flatten();
-    let before = filter;
-    egui::ComboBox::from_id_salt("search-result-filter")
-        .selected_text(filter.map_or("모든 결과", |g| g.title(a)))
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut filter, None, "모든 결과");
-            for g in [
-                PaletteGroup::Stocks,
-                PaletteGroup::Documents,
-                PaletteGroup::Theses,
-                PaletteGroup::Journals,
-                PaletteGroup::Research,
-                PaletteGroup::Indicators,
-                PaletteGroup::Navigation,
-                PaletteGroup::Commands,
-            ] {
-                ui.selectable_value(&mut filter, Some(g), g.title(a));
-            }
-        });
     if filter != before {
         ui.data_mut(|data| data.insert_temp(filter_id, filter));
         a.desk.hit_index = 0;
@@ -1022,7 +1067,21 @@ pub(crate) fn show_search(a: &mut Atlas, ui: &mut egui::Ui) {
             .collect()
     };
     if items.is_empty() {
-        ui.weak("표시할 검색 결과가 없습니다.");
+        let (title, note) = if a.palette_query.trim().is_empty() {
+            (
+                "검색어를 입력하세요.",
+                "제목 · 본문 · 종목 이름과 코드 · 메뉴 이름으로 찾습니다.",
+            )
+        } else {
+            (
+                "표시할 검색 결과가 없습니다.",
+                "검색어를 줄이거나 결과 종류와 상세 필터를 바꿔 보세요.",
+            )
+        };
+        theme::panel(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            crate::page_kit::list_empty(ui, title, note);
+        });
         return;
     }
     let (down, up, enter) = if a.desk.ime_preedit || overlay {
@@ -1044,39 +1103,47 @@ pub(crate) fn show_search(a: &mut Atlas, ui: &mut egui::Ui) {
     }
     a.desk.hit_index = a.desk.hit_index.min(items.len() - 1);
     let mut chosen = enter.then(|| items[a.desk.hit_index].action.clone());
-    ui.separator();
+    ui.add_space(4.);
     let mut hovered = None;
     let result_list =
         |ui: &mut egui::Ui, hovered: &mut Option<usize>, chosen: &mut Option<Action>| {
-            egui::ScrollArea::vertical()
-                .id_salt("global-search-results")
-                .auto_shrink([false, false])
+            theme::panel(ui)
+                .inner_margin(egui::Margin::symmetric(14, 12))
                 .show(ui, |ui| {
-                    let mut group = None;
-                    for (index, item) in items.iter().enumerate() {
-                        if group != Some(item.group) {
-                            ui.label(theme::headline(item.group.title(a), 13.));
-                            ui.add_space(3.);
-                            group = Some(item.group);
-                        }
-                        let selected = a.desk.hit_index == index;
-                        let response = palette_row(ui, item, selected);
-                        crate::ui_audit::mark_scrolled(
-                            ui,
-                            &response,
-                            &format!("{} 검색 결과", item.title),
-                            "button",
-                        );
-                        if selected && (up || down) {
-                            response.scroll_to_me(None);
-                        }
-                        if response.hovered() {
-                            *hovered = Some(index);
-                        }
-                        if response.clicked() {
-                            *chosen = Some(item.action.clone());
-                        }
-                    }
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical()
+                        .id_salt("global-search-results")
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            let mut group = None;
+                            for (index, item) in items.iter().enumerate() {
+                                if group != Some(item.group) {
+                                    if group.is_some() {
+                                        ui.add_space(6.);
+                                    }
+                                    ui.label(theme::overline(ui, item.group.title(a)));
+                                    ui.add_space(3.);
+                                    group = Some(item.group);
+                                }
+                                let selected = a.desk.hit_index == index;
+                                let response = palette_row(ui, item, selected);
+                                crate::ui_audit::mark_scrolled(
+                                    ui,
+                                    &response,
+                                    &format!("{} 검색 결과", item.title),
+                                    "button",
+                                );
+                                if selected && (up || down) {
+                                    response.scroll_to_me(None);
+                                }
+                                if response.hovered() {
+                                    *hovered = Some(index);
+                                }
+                                if response.clicked() {
+                                    *chosen = Some(item.action.clone());
+                                }
+                            }
+                        });
                 });
         };
     let width = ui.available_width();
@@ -1100,10 +1167,12 @@ pub(crate) fn show_search(a: &mut Atlas, ui: &mut egui::Ui) {
                     ui.set_width(ui.available_width());
                     ui.label(theme::headline(a.t("결과 미리보기", "Result preview"), 17.));
                     ui.weak(item.group.title(a));
+                    ui.add_space(4.);
                     ui.strong(&item.title);
                     if !item.detail.trim().is_empty() {
                         ui.label(&item.detail);
                     }
+                    ui.add_space(6.);
                     if theme::primary(ui, a.t("결과 열기", "Open result")).clicked() {
                         chosen = Some(item.action.clone());
                     }

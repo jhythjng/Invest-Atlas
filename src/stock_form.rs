@@ -343,7 +343,7 @@ fn add_dialog(a: &mut Atlas, ctx: &egui::Context, mut draft: Stock) {
                     ] {
                         ui.label(label);
                         ui.add(
-                            egui::TextEdit::singleline(value)
+                            crate::theme::field(value)
                                 .hint_text(hint)
                                 .desired_width(ui.available_width().max(260.)),
                         );
@@ -702,7 +702,7 @@ fn edit_dialog(a: &mut Atlas, ctx: &egui::Context, mut s: Stock) {
                 ] {
                     ui.label(label);
                     ui.add(
-                        egui::TextEdit::singleline(value)
+                        crate::theme::field(value)
                             .hint_text(hint)
                             .desired_width(width),
                     );
@@ -721,13 +721,11 @@ fn edit_dialog(a: &mut Atlas, ctx: &egui::Context, mut s: Stock) {
                     .spacing([12., 8.])
                     .show(ui, |ui| {
                         ui.label(if en { "English name" } else { "영문명" });
-                        ui.add(
-                            egui::TextEdit::singleline(&mut s.english_name).desired_width(width),
-                        );
+                        ui.add(crate::theme::field(&mut s.english_name).desired_width(width));
                         ui.end_row();
                         ui.label(if en { "Aliases" } else { "별칭" });
                         ui.add(
-                            egui::TextEdit::singleline(&mut s.aliases)
+                            crate::theme::field(&mut s.aliases)
                                 .hint_text(if en {
                                     "Separate with commas"
                                 } else {

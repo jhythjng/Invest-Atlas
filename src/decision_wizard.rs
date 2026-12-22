@@ -129,10 +129,7 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui, d: &mut Document) -> bool {
                     .data(|data| data.get_temp::<String>(key))
                     .unwrap_or_default();
                 if ui
-                    .add(
-                        egui::TextEdit::multiline(&mut observed)
-                            .hint_text("실제로 확인한 결과와 출처"),
-                    )
+                    .add(crate::theme::area(&mut observed).hint_text("실제로 확인한 결과와 출처"))
                     .changed()
                 {
                     ui.data_mut(|data| data.insert_temp(key, observed.clone()));
@@ -227,7 +224,7 @@ fn stock_context(a: &Atlas, ui: &mut egui::Ui, d: &mut Document) {
 fn date_field(ui: &mut egui::Ui, d: &mut Document) {
     ui.weak("작성일");
     ui.add(
-        egui::TextEdit::singleline(&mut d.date)
+        crate::theme::field(&mut d.date)
             .id_salt(("decision-date", &d.id))
             .desired_width(106.)
             .hint_text("YYYY-MM-DD"),
@@ -242,7 +239,8 @@ fn action_picker(ui: &mut egui::Ui, process: &mut Option<DecisionProcess>) {
             .add_sized(
                 egui::vec2(72., 32.),
                 egui::Button::new(theme::headline(action.label(), 15.))
-                    .selected(current == Some(action)),
+                    .selected(current == Some(action))
+                    .corner_radius(crate::theme::RADIUS_CONTROL),
             )
             .clicked()
         {
@@ -320,7 +318,9 @@ fn rating(ui: &mut egui::Ui, question: &QuestionSpec, score: &mut Option<u8>) {
             if ui
                 .add_sized(
                     egui::vec2(24., 27.),
-                    egui::Button::new(theme::headline(value.to_string(), 14.)).selected(selected),
+                    egui::Button::new(theme::headline(value.to_string(), 14.))
+                        .selected(selected)
+                        .corner_radius(crate::theme::RADIUS_CONTROL),
                 )
                 .on_hover_text(score_label(value))
                 .clicked()
@@ -490,7 +490,7 @@ fn plan_fields(ui: &mut egui::Ui, document: &str, action: Action, assessment: &m
     };
     ui.label("실행 계획");
     ui.add(
-        egui::TextEdit::multiline(&mut assessment.conclusion)
+        crate::theme::area(&mut assessment.conclusion)
             .id_salt((id, "conclusion"))
             .desired_rows(2)
             .desired_width(f32::INFINITY)
@@ -498,7 +498,7 @@ fn plan_fields(ui: &mut egui::Ui, document: &str, action: Action, assessment: &m
     );
     ui.label("판단을 바꿀 조건");
     ui.add(
-        egui::TextEdit::multiline(&mut assessment.recheck_condition)
+        crate::theme::area(&mut assessment.recheck_condition)
             .id_salt((id, "recheck"))
             .desired_rows(1)
             .desired_width(f32::INFINITY)
@@ -507,7 +507,7 @@ fn plan_fields(ui: &mut egui::Ui, document: &str, action: Action, assessment: &m
     ui.horizontal_wrapped(|ui| {
         ui.label("다음 검토일");
         ui.add(
-            egui::TextEdit::singleline(&mut assessment.review_date)
+            crate::theme::field(&mut assessment.review_date)
                 .id_salt((id, "review-date"))
                 .desired_width(118.)
                 .hint_text("YYYY-MM-DD"),
@@ -553,14 +553,7 @@ pub(crate) fn readout(ui: &mut egui::Ui, d: &Document) {
 }
 
 fn snapshot_time(ui: &mut egui::Ui, value: &str) {
-    let time = chrono::DateTime::parse_from_rfc3339(value).map_or_else(
-        |_| value.to_owned(),
-        |time| {
-            time.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        },
-    );
+    let time = crate::domain::local_time(value);
     ui.weak(format!("최근 저장한 스냅샷  {time}"));
 }
 

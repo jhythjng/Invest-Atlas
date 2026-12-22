@@ -2,8 +2,9 @@
 use crate::{
     analytics::{self, CalculationError},
     app::Atlas,
+    calculators,
     decision_engine::{Gate, GateState, Policy},
-    ui::{self, ScenarioForm, ValuationForm},
+    ui::{ScenarioForm, ValuationForm},
 };
 use chrono::{Local, NaiveDate};
 use eframe::egui;
@@ -348,7 +349,7 @@ impl FinanceReview {
                 Err(error) => issues.push((
                     Gate::Valuation,
                     GateState::Unmet,
-                    ui::error_text(&error, false),
+                    calculators::error_text(&error, false),
                 )),
             }
         } else if self.valuation_exempt.trim().is_empty() {
@@ -363,7 +364,7 @@ impl FinanceReview {
                 issues.push((
                     Gate::Downside,
                     GateState::Unmet,
-                    ui::error_text(&error, false),
+                    calculators::error_text(&error, false),
                 ));
             }
         } else if self.scenario_exempt.trim().is_empty() {
@@ -485,8 +486,7 @@ impl FinanceReview {
 
 fn text(ui: &mut egui::Ui, label: &str, value: &mut String) {
     ui.label(label);
-    let response =
-        ui.add(egui::TextEdit::singleline(value).desired_width(ui.available_width().min(300.)));
+    let response = ui.add(crate::theme::field(value).desired_width(ui.available_width().min(300.)));
     crate::ui_audit::mark_scrolled(ui, &response, label, "textbox");
 }
 
@@ -509,7 +509,7 @@ fn optional_number(
             display
         };
         let response = ui.add(
-            egui::TextEdit::singleline(&mut draft)
+            crate::theme::field(&mut draft)
                 .id(key)
                 .desired_width(64.)
                 .hint_text("미기록"),
@@ -581,7 +581,7 @@ pub fn show_models(
         .find(|s| s.id == stock_id && !s.deleted)
         .map(|s| s.currency.trim().to_ascii_uppercase())
         .unwrap_or_default();
-    ui.heading("기업 가치 평가");
+    ui.label(crate::theme::headline("기업 가치 평가", 19.));
     let saved = a.prefs.layout.company_valuations.get(stock_id);
     let mut replacement = None;
     ui.horizontal_wrapped(|ui| {
@@ -613,16 +613,36 @@ pub fn show_models(
     if let Some(model) = &mut finance.valuation {
         basis_editor(ui, &mut model.basis);
         ui.push_id("decision-valuation-input", |ui| {
-            ui::valuation_inputs(ui, &mut model.input, a.prefs.english, &model.basis.currency);
+            calculators::valuation_inputs(
+                ui,
+                &mut model.input,
+                a.prefs.english,
+                &model.basis.currency,
+            );
             match model.calculation() {
                 Ok(result) => {
-                    ui::valuation_result(ui, &model.input, a.prefs.english, &model.basis.currency);
+                    calculators::valuation_result(
+                        ui,
+                        &model.input,
+                        a.prefs.english,
+                        &model.basis.currency,
+                        0.,
+                    );
                     ui.collapsing("목표 주가 민감도", |ui| {
-                        ui::valuation_sensitivity(ui, &model.input, &result, a.prefs.english)
+                        calculators::valuation_sensitivity(
+                            ui,
+                            &model.input,
+                            &result,
+                            a.prefs.english,
+                            a.prefs.layout.local_colors,
+                        )
                     });
                 }
                 Err(error) => {
-                    ui.colored_label(ui.visuals().warn_fg_color, ui::error_text(&error, false));
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        calculators::error_text(&error, false),
+                    );
                 }
             }
         });
@@ -635,7 +655,7 @@ pub fn show_models(
     }
 
     ui.separator();
-    ui.heading("투자 시나리오");
+    ui.label(crate::theme::headline("투자 시나리오", 19.));
     let saved = a.prefs.layout.company_scenarios.get(stock_id);
     let mut replacement = None;
     ui.horizontal_wrapped(|ui| {
@@ -666,7 +686,7 @@ pub fn show_models(
         });
     }
     if let Some(model) = &mut finance.scenario {
-        scenario_editor(ui, model);
+        scenario_editor(ui, model, a.prefs.layout.local_colors);
     } else {
         text(ui, "시나리오 해당 없음 사유", &mut finance.scenario_exempt);
     }
@@ -678,17 +698,17 @@ pub fn show_models(
     }
 }
 
-fn scenario_editor(ui: &mut egui::Ui, model: &mut ScenarioSnapshot) {
+fn scenario_editor(ui: &mut egui::Ui, model: &mut ScenarioSnapshot, local_colors: bool) {
     basis_editor(ui, &mut model.basis);
     egui::Grid::new("decision-scenario-basis").show(ui, |ui| {
-        ui::number(
+        calculators::number(
             ui,
             "시나리오 현재 주가",
             &mut model.input.current,
             &model.basis.currency,
             2,
         );
-        ui::number(ui, "시나리오 목표 기간", &mut model.input.years, "년", 2);
+        calculators::number(ui, "시나리오 목표 기간", &mut model.input.years, "년", 2);
     });
     ui.weak(
         "확률은 사용자가 입력한 가정입니다. 모든 가격은 위 통화와 같은 시점을 기준으로 합니다.",
@@ -709,7 +729,7 @@ fn scenario_editor(ui: &mut egui::Ui, model: &mut ScenarioSnapshot) {
             ui.end_row();
             for (index, row) in model.input.rows.iter_mut().enumerate() {
                 ui.add(
-                    egui::TextEdit::singleline(&mut row.name)
+                    crate::theme::field(&mut row.name)
                         .id_salt(("scenario-name", index))
                         .desired_width(80.),
                 );
@@ -769,10 +789,13 @@ fn scenario_editor(ui: &mut egui::Ui, model: &mut ScenarioSnapshot) {
                 summary.expected_pct, summary.loss_probability_pct
             ));
             ui.weak(format!("최저 시나리오 수익률 {:+.2}%", summary.worst_pct));
-            ui::scenario_return_chart(ui, &model.input, false);
+            calculators::scenario_return_chart(ui, &model.input, false, local_colors);
         }
         Err(error) => {
-            ui.colored_label(ui.visuals().warn_fg_color, ui::error_text(&error, false));
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                calculators::error_text(&error, false),
+            );
         }
     }
 }
@@ -940,7 +963,8 @@ pub fn show_risk(
         }
     }
     let risk = &mut finance.risk;
-    let response = ui.checkbox(
+    let response = crate::theme::check(
+        ui,
         &mut risk.confirmed_basis,
         "현재 비중의 합계 및 기준을 확인했습니다",
     );
@@ -987,7 +1011,7 @@ pub fn show_alternatives(
     finance: &mut FinanceReview,
     _limits: Limits,
 ) {
-    ui.heading("대안과 기회비용");
+    ui.label(crate::theme::headline("대안과 기회비용", 19.));
     ui.horizontal_wrapped(|ui| {
         for name in ["보유 비중 유지", "현금 유지", "다른 종목", "직접 입력"] {
             if button(ui, finance.alternatives.len() < 24, name) {
@@ -1057,7 +1081,7 @@ pub fn show_alternatives(
     text(ui, "선택한 대안과 이유", &mut finance.alternative_choice);
 }
 
-pub fn show_summary(ui: &mut egui::Ui, finance: &FinanceReview) {
+pub fn show_summary(ui: &mut egui::Ui, finance: &FinanceReview, local_colors: bool) {
     if let Some(model) = &finance.valuation {
         summary_line(ui, "PER 가격 기준", &model.basis);
         if let Some(result) = &model.result {
@@ -1082,7 +1106,7 @@ pub fn show_summary(ui: &mut egui::Ui, finance: &FinanceReview) {
                 "가중 기대수익률 {:+.2}% · 가정상 손실 확률 {:.2}% · 최저 시나리오 {:+.2}%",
                 result.expected_pct, result.loss_probability_pct, result.worst_pct
             ));
-            ui::scenario_return_chart(ui, &model.input, false);
+            calculators::scenario_return_chart(ui, &model.input, false, local_colors);
         } else {
             ui.weak("시나리오 유효한 계산 결과 없음");
         }

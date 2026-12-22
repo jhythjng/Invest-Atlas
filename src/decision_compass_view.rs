@@ -1080,10 +1080,7 @@ fn saved_judgement(
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::headline(snapshot.approval.action.label(), 18.));
             ui.label(
-                RichText::new(crate::decision_workspace::local_timestamp(
-                    &snapshot.approved_at,
-                ))
-                .color(colors.muted),
+                RichText::new(crate::domain::local_time(&snapshot.approved_at)).color(colors.muted),
             );
         });
         if !snapshot.approval.reason.trim().is_empty() {

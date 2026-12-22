@@ -557,7 +557,11 @@ pub(crate) fn reader_actions_button(
 ) -> egui::InnerResponse<Option<egui::Id>> {
     let id = ui.make_persistent_id(("reader-actions-button", label));
     let open = open_reader_actions(ui.ctx()).is_some_and(|state| state.id == id);
-    let button = ui.add(egui::Button::new(label).selected(open));
+    let button = ui.add(
+        egui::Button::new(label)
+            .selected(open)
+            .corner_radius(crate::theme::RADIUS_CONTROL),
+    );
     crate::ui_audit::mark(ui, &button, label, "button");
     let inner = if button.clicked() {
         if open {
@@ -901,7 +905,11 @@ pub(crate) fn toolbar(
 /// under the editor (`show_reading_settings`).
 pub(crate) fn display_control(a: &mut Atlas, ui: &mut egui::Ui) {
     let label = a.t("읽기 설정", "Reading settings");
-    let button = ui.add(egui::Button::new(label).selected(a.desk.reading_settings));
+    let button = ui.add(
+        egui::Button::new(label)
+            .selected(a.desk.reading_settings)
+            .corner_radius(crate::theme::RADIUS_CONTROL),
+    );
     crate::ui_audit::mark(ui, &button, label, "button");
     if button.clicked() {
         a.desk.reading_settings = !a.desk.reading_settings;
@@ -996,27 +1004,43 @@ pub(crate) fn heading(ui: &mut egui::Ui, title: &str, meta: &str) {
 pub(crate) fn preview_line(raw: &str) -> String {
     use pulldown_cmark::Tag;
     let mut line = String::new();
+    let mut heading = String::new();
     let mut code = false;
-    let options = pulldown_cmark::Options::ENABLE_TABLES;
-    for event in Parser::new_ext(raw, options) {
+    // A list's excerpt is cut at a length, so a table may arrive without its
+    // second line and read as a paragraph of bars; its rows are left out.
+    let raw = raw
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('|'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let options = pulldown_cmark::Options::ENABLE_TASKLISTS;
+    for event in Parser::new_ext(&raw, options) {
         match event {
             Event::Start(Tag::CodeBlock(_)) => code = true,
             Event::End(TagEnd::CodeBlock) => code = false,
             Event::Text(text) | Event::Code(text) if !code => line.push_str(&text),
-            Event::End(TagEnd::TableCell) => line.push(' '),
-            Event::SoftBreak
-            | Event::HardBreak
-            | Event::End(
-                TagEnd::Paragraph
-                | TagEnd::Item
-                | TagEnd::Heading(_)
-                | TagEnd::TableHead
-                | TagEnd::TableRow,
-            ) if !line.trim().is_empty() => break,
+            // A record opens with its section's name ("검토 목적"), which
+            // says nothing in a list; it stands in only when nothing follows.
+            Event::End(TagEnd::Heading(_)) => {
+                let title = std::mem::take(&mut line);
+                if heading.is_empty() {
+                    heading = title;
+                }
+            }
+            Event::SoftBreak | Event::HardBreak | Event::End(TagEnd::Paragraph | TagEnd::Item)
+                if !line.trim().is_empty() =>
+            {
+                break
+            }
             _ => {}
         }
     }
-    line.trim().to_owned()
+    let line = line.trim();
+    if line.is_empty() {
+        heading.trim().to_owned()
+    } else {
+        line.to_owned()
+    }
 }
 
 pub(crate) fn copy_body(ui: &mut egui::Ui, source: &str) {
@@ -1286,16 +1310,16 @@ impl History {
                     .mul_add(0.65, 0.)
                     .clamp(300., 720.),
             );
-            ui.heading("버전 기록");
+            ui.label(crate::theme::headline("버전 기록", 19.));
             if let Some(version) = self.versions.get(self.selected) {
                 egui::ComboBox::from_id_salt("report-body-revision")
-                    .selected_text(&version.date)
+                    .selected_text(crate::domain::local_time(&version.date))
                     .show_ui(ui, |ui| {
                         for (i, version) in self.versions.iter().enumerate() {
                             ui.selectable_value(
                                 &mut self.selected,
                                 i,
-                                format!("{} · {}", i + 1, version.date),
+                                format!("{} · {}", i + 1, crate::domain::local_time(&version.date)),
                             );
                         }
                     });
@@ -1652,6 +1676,26 @@ pub(crate) fn summary(ui: &mut egui::Ui, items: impl IntoIterator<Item = (String
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_list_excerpt_is_the_first_sentence_of_the_text() {
+        let line = super::preview_line;
+        assert_eq!(
+            line("# 검토 목적\n\n설비 **투자**를 본다.\n둘째 줄"),
+            "설비 투자를 본다."
+        );
+        assert_eq!(line("```echart\n{\"xAxis\":1}\n```\n\n본문"), "본문");
+        // Cut before its second line, a table no longer parses as one.
+        assert_eq!(line("| 날짜 | 단가 |"), "");
+        assert_eq!(
+            line("| 날짜 | 단가 |\n| --- | --- |\n| 1 | 2 |\n\n표 아래 글"),
+            "표 아래 글"
+        );
+        assert_eq!(line("- [ ] 신규 주문 확인"), "신규 주문 확인");
+        assert_eq!(line("# 제목만"), "제목만");
+        // A fence cut off before its end hides the rest.
+        assert_eq!(line("# 제목\n\n```json\n{\"a\":1"), "제목");
+    }
 
     #[test]
     fn details_the_head_shows_leave_the_top_of_the_text() {

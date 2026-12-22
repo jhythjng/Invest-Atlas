@@ -315,9 +315,9 @@ pub(super) fn button(ui: &mut egui::Ui, label: &str) -> Response {
 fn input(ui: &mut egui::Ui, name: &str, field: &mut String, hint: &str, multiline: bool) {
     ui.label(name);
     let text = if multiline {
-        egui::TextEdit::multiline(field).desired_rows(3)
+        crate::theme::area(field).desired_rows(3)
     } else {
-        egui::TextEdit::singleline(field)
+        crate::theme::field(field)
     };
     let response = ui.add(
         text.hint_text(hint)
@@ -1043,7 +1043,10 @@ fn catalog(a: &Atlas, ui: &mut egui::Ui, state: &mut State) {
                                         ));
                                     });
                                 }
-                                ui.weak(format!("수정 {}", local_timestamp(&case.updated)));
+                                ui.weak(format!(
+                                    "수정 {}",
+                                    crate::domain::local_time(&case.updated)
+                                ));
                             });
                         let sense = if disabled {
                             egui::Sense::hover()
@@ -1123,7 +1126,9 @@ fn content(
         back_to_catalog(ui, state, case.status);
         view_tabs(ui, state);
         let inspector = ui.add(
-            egui::Button::new("검토 자료").selected(state.inspector_open.unwrap_or(dock_available)),
+            egui::Button::new("검토 자료")
+                .selected(state.inspector_open.unwrap_or(dock_available))
+                .corner_radius(crate::theme::RADIUS_CONTROL),
         );
         crate::ui_audit::mark(ui, &inspector, "검토 자료", "button");
         if inspector.clicked() {
@@ -1386,6 +1391,7 @@ fn compass_content(a: &mut Atlas, ui: &mut egui::Ui, state: &mut State, case: &m
                 let response = ui.add(
                     egui::Button::new(label)
                         .selected(case.holding == Some(value))
+                        .corner_radius(crate::theme::RADIUS_CONTROL)
                         .min_size(egui::vec2(0., 30.)),
                 );
                 crate::ui_audit::mark(ui, &response, label, "radio");
@@ -1550,7 +1556,9 @@ fn stage_form(a: &mut Atlas, ui: &mut egui::Ui, state: &mut State, case: &mut De
 
 fn stage_button(ui: &mut egui::Ui, case: &DecisionCase, stage: Stage, vertical: bool) -> Response {
     let label = format!("{} · {}", stage.label(), diagram::state_label(case, stage));
-    let mut button = egui::Button::new(&label).selected(case.stage == stage);
+    let mut button = egui::Button::new(&label)
+        .selected(case.stage == stage)
+        .corner_radius(crate::theme::RADIUS_CONTROL);
     if vertical {
         button = button
             .min_size(egui::vec2(ui.available_width(), 32.))
@@ -1610,7 +1618,7 @@ fn risk_summary(ui: &mut egui::Ui, issues: &[GateIssue], colors: Palette) -> Opt
 fn appearance(colors: Palette, status: StageStatus, dark: bool) -> (&'static str, Color32) {
     match status {
         StageStatus::Unreviewed => ("○", colors.muted),
-        StageStatus::Active => ("◐", colors.accent),
+        StageStatus::Active => ("◑", colors.accent),
         StageStatus::Done => ("✓", colors.positive),
         StageStatus::Research => (
             "?",
@@ -1753,7 +1761,7 @@ fn stock_picker(a: &Atlas, ui: &mut egui::Ui, case: &mut DecisionCase) {
         .selected_text(shown)
         .show_ui(ui, |ui| {
             ui.label("종목명 또는 종목코드");
-            let field = ui.text_edit_singleline(&mut search);
+            let field = ui.add(crate::theme::field(&mut search));
             crate::ui_audit::mark(ui, &field, "종목 찾기", "textbox");
             let query = search.trim().to_lowercase();
             egui::ScrollArea::vertical()
@@ -2165,7 +2173,7 @@ fn inspector(
                 if let Some(snapshot) = snapshots.first() {
                     ui.label(theme::headline("저장된 판단", 14.));
                     ui.strong(snapshot.approval.action.label());
-                    ui.small(local_timestamp(&snapshot.approved_at));
+                    ui.small(crate::domain::local_time(&snapshot.approved_at));
                 }
                 if case.thesis.is_none() && case.evidence.is_empty() && snapshots.is_empty() {
                     ui.weak("가설이나 근거를 추가하면 여기에서 바로 열 수 있습니다.");
@@ -2196,17 +2204,6 @@ fn source_record(a: &mut Atlas, ui: &mut egui::Ui, source: &SourceRef) {
     }
 }
 
-pub(crate) fn local_timestamp(value: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(value).map_or_else(
-        |_| value.to_owned(),
-        |date| {
-            date.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        },
-    )
-}
-
 fn history(ui: &mut egui::Ui, history: &[DecisionSnapshot]) {
     if history.is_empty() {
         return;
@@ -2218,7 +2215,7 @@ fn history(ui: &mut egui::Ui, history: &[DecisionSnapshot]) {
                 let header = format!(
                     "{} · {}",
                     snapshot.approval.action.label(),
-                    local_timestamp(&snapshot.approved_at)
+                    crate::domain::local_time(&snapshot.approved_at)
                 );
                 egui::CollapsingHeader::new(header)
                     .id_salt(&snapshot.id)
@@ -2264,7 +2261,7 @@ fn approve_dialog(a: &mut Atlas, ctx: &egui::Context) {
         ui.strong(case.approval_draft.action.label());
         ui.label(&case.approval_draft.reason);
         ui.weak("승인 시 지금의 판단, 가정, 자료 버전을 별도 기록으로 보존합니다.");
-        let check = ui.checkbox(&mut checked, "사용자 최종 판단 확인");
+        let check = crate::theme::check(ui, &mut checked, "사용자 최종 판단 확인");
         crate::ui_audit::mark(ui, &check, "사용자 최종 판단 확인", "checkbox");
         let ready = checked && !busy_saving(state);
         ui.horizontal(|ui| {

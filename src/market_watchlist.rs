@@ -890,7 +890,12 @@ fn add_box(
     ui.horizontal(|ui| {
         let gap = ui.spacing().item_spacing.x;
         let clear = if session.query.is_empty() { 0. } else { 26. };
-        let width = (ui.available_width() - picker_width - clear - 2. * gap).max(160.);
+        let beside = [clear, picker_width]
+            .into_iter()
+            .filter(|width| *width > 0.)
+            .map(|width| width + gap)
+            .sum::<f32>();
+        let width = (ui.available_width() - beside).max(160.);
         if std::mem::take(&mut session.focus) {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
@@ -1365,7 +1370,7 @@ fn toolbar(
         if session.editing {
             let all = !rows.is_empty() && session.chosen.len() == rows.len();
             let mut every = all;
-            let toggle = ui.checkbox(&mut every, text(en, "전체 선택", "Select all"));
+            let toggle = crate::theme::check(ui, &mut every, text(en, "전체 선택", "Select all"));
             crate::ui_audit::mark_scrolled(ui, &toggle, "전체 선택", "checkbox");
             if every != all {
                 session.chosen = if every {
@@ -1998,7 +2003,7 @@ fn table_row(
             rect.left_center() + egui::vec2(18., 0.),
             egui::vec2(20., 20.),
         );
-        let check = ui.put(mark, egui::Checkbox::without_text(&mut on));
+        let check = ui.put(mark, crate::theme::Check::new(&mut on, ""));
         if check.clicked() {
             toggle(&mut session.chosen, &stock.id);
         }
@@ -2711,7 +2716,7 @@ fn browse_dialog(
                     ui.set_width(side);
                     ui.set_height(height + 34.);
                     let filter = ui.add(
-                        egui::TextEdit::singleline(&mut state.filter)
+                        crate::theme::field(&mut state.filter)
                             .hint_text(text(en, "업종 검색 (예: 반도체)", "Search industries"))
                             .desired_width(side),
                     );
@@ -2735,6 +2740,7 @@ fn browse_dialog(
                                     egui::Button::new(&label)
                                         .frame(on)
                                         .selected(on)
+                                        .corner_radius(crate::theme::RADIUS_CONTROL)
                                         .truncate()
                                         .min_size(egui::vec2(side - 14., 24.)),
                                 );
@@ -2780,7 +2786,8 @@ fn browse_dialog(
                             && open.iter().all(|r| state.picked.contains(&r.ticker));
                         let mut every = all;
                         if !open.is_empty()
-                            && ui.checkbox(&mut every, text(en, "모두", "All")).changed()
+                            && crate::theme::check(ui, &mut every, text(en, "모두", "All"))
+                                .changed()
                         {
                             for row in &open {
                                 if every {
@@ -2804,7 +2811,7 @@ fn browse_dialog(
                                     {
                                         ui.add_enabled(
                                             false,
-                                            egui::Checkbox::new(
+                                            crate::theme::Check::new(
                                                 &mut true,
                                                 format!(
                                                     "{}  {facts} · {}",
@@ -2835,7 +2842,7 @@ fn browse_dialog(
                                             None => format!("{}  {facts}", row.name),
                                         };
                                         let mut on = state.picked.contains(&row.ticker);
-                                        let check = ui.checkbox(&mut on, label);
+                                        let check = crate::theme::check(ui, &mut on, label);
                                         crate::ui_audit::mark(ui, &check, &row.name, "checkbox");
                                         if check.changed() {
                                             if on {

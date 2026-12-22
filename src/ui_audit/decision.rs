@@ -75,7 +75,7 @@ fn verified(id: &'static str, action: Action, expected: &'static str, check: Ver
 }
 
 pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
-    use Action::{Chord, Click, Open, Paste, Replace, Restart};
+    use Action::{Chord, Click, Open, Paste, Replace, Restart, ScrollTo};
 
     vec![(
         "engine-workflow",
@@ -130,7 +130,12 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
             step(
                 "macro-picker",
                 Click("연결할 자료 찾기"),
-                "설비 투자와 금리 점검",
+                "연결할 자료 찾기",
+            ),
+            step(
+                "macro-found",
+                ScrollTo("연결 · 설비 투자와 금리 점검"),
+                "연결 · 설비 투자와 금리 점검",
             ),
             verified(
                 "macro-linked",
@@ -198,8 +203,13 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
             verified(
                 "scenario-loaded",
                 Click("기존 시나리오 불러오기"),
-                "투자 시나리오",
+                "가격 기준",
                 Verify::Scenario,
+            ),
+            step(
+                "valuation-visible",
+                ScrollTo("기존 PER 평가 불러오기"),
+                "기존 PER 평가 불러오기",
             ),
             verified(
                 "valuation-loaded",
@@ -215,8 +225,13 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
             verified(
                 "portfolio-loaded",
                 Click("보유 기록 불러오기"),
-                "예정 종목 비중",
+                "보유 기록 불러오기",
                 Verify::Portfolio,
+            ),
+            step(
+                "projected-visible",
+                ScrollTo("예정 종목 비중"),
+                "예정 종목 비중",
             ),
             step(
                 "projected-weight",
@@ -282,8 +297,14 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
                 "투자 가설",
                 Verify::Stage(Stage::Thesis),
             ),
-            step("red-team", Click("단계: 최종 반대 검토"), "수동 근거 추가"),
-            step("manual-evidence", Click("수동 근거 추가"), "자료 제목"),
+            step("red-team", Click("단계: 최종 반대 검토"), "최종 반대 검토"),
+            step(
+                "manual-visible",
+                ScrollTo("수동 근거 추가"),
+                "수동 근거 추가",
+            ),
+            step("manual-evidence", Click("수동 근거 추가"), "수동 근거 추가"),
+            step("title-visible", ScrollTo("자료 제목"), "자료 제목"),
             step("counter-focus", Click("자료 제목"), "자료 제목"),
             verified(
                 "counter-saved",
@@ -292,22 +313,31 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
                 Verify::Counter,
             ),
             step("defer-summary", Click("단계: 최종 판단"), "최종 행동"),
+            step("pass-visible", ScrollTo("투자하지 않음"), "투자하지 않음"),
             verified(
                 "final-action",
                 Click("투자하지 않음"),
-                "최종 행동",
+                "투자하지 않음",
                 Verify::FinalDraft(FinalAction::Pass),
             ),
+            step("defer-visible", ScrollTo("보류"), "보류"),
             verified(
                 "final-defer",
                 Click("보류"),
-                "최종 행동",
+                "보류",
                 Verify::FinalDraft(FinalAction::Defer),
             ),
+            step("reason-visible", ScrollTo("판단 이유"), "판단 이유"),
             step("reason", Click("판단 이유"), "판단 이유"),
             step("reason-entered", Paste(DEFER_REASON), DEFER_REASON),
+            step("date-visible", ScrollTo("다음 검토일"), "다음 검토일"),
             step("review-date", Click("다음 검토일"), "다음 검토일"),
             step("review-date-entered", Replace(REVIEW_DATE), REVIEW_DATE),
+            step(
+                "approval-visible",
+                ScrollTo("최종 판단 검토"),
+                "최종 판단 검토",
+            ),
             step(
                 "approval-dialog",
                 Click("최종 판단 검토"),
@@ -327,9 +357,10 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
             verified("reopen", Click(CASE_TITLE), DEFER_REASON, Verify::Deferred),
             step("post-workbench", Click("상세 검토"), "상세 프로세스"),
             step("post-detail", Click("상세 프로세스"), "단계: 사후 검증"),
+            step("post-review", Click("단계: 사후 검증"), "사후 검증"),
             step(
-                "post-review",
-                Click("단계: 사후 검증"),
+                "outcome-visible",
+                ScrollTo("실제로 확인한 결과"),
                 "실제로 확인한 결과",
             ),
             step(
@@ -338,10 +369,11 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
                 "실제로 확인한 결과",
             ),
             step("post-entered", Paste(OUTCOME), OUTCOME),
+            step("add-visible", ScrollTo("사후 검증 추가"), "사후 검증 추가"),
             verified(
                 "post-saved",
                 Click("사후 검증 추가"),
-                "저장한 사후 검증",
+                "사후 검증",
                 Verify::Review,
             ),
         ],

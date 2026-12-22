@@ -509,7 +509,7 @@ pub(crate) fn picker(
             20.,
         ));
         let query = ui.add(
-            egui::TextEdit::singleline(&mut state.query)
+            crate::theme::field(&mut state.query)
                 .hint_text(a.t("제목, 종목명, 종목 코드", "Title, company or symbol"))
                 .desired_width(f32::INFINITY)
                 .char_limit(120),

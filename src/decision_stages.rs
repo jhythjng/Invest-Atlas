@@ -149,7 +149,7 @@ const RED_TEAM: &[(&str, &str)] = &[
 fn memo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, rows: usize) {
     ui.label(label);
     let response = ui.add(
-        egui::TextEdit::multiline(value)
+        crate::theme::area(value)
             .id_salt(id)
             .desired_width(f32::INFINITY)
             .desired_rows(rows)
@@ -161,7 +161,7 @@ fn memo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, rows: usiz
 fn line(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String) {
     ui.label(label);
     let response = ui.add(
-        egui::TextEdit::singleline(value)
+        crate::theme::field(value)
             .id_salt(id)
             .desired_width(f32::INFINITY)
             .char_limit(2048),
@@ -315,7 +315,7 @@ fn ai_prompt(ui: &mut egui::Ui, case: &DecisionCase, stage: Stage) {
         ui.data_mut(|data| data.insert_temp(key, mode));
         let include_id = key.with("include-draft");
         let mut include = ui.data(|data| data.get_temp::<bool>(include_id)).unwrap_or(false);
-        if ui.checkbox(&mut include, "이 단계의 사실과 가정을 복사에 포함").changed() {
+        if crate::theme::check(ui, &mut include, "이 단계의 사실과 가정을 복사에 포함").changed() {
             ui.data_mut(|data| data.insert_temp(include_id, include));
         }
         let sources_id = key.with("selected-sources");
@@ -329,7 +329,7 @@ fn ai_prompt(ui: &mut egui::Ui, case: &DecisionCase, stage: Stage) {
             ui.collapsing("프롬프트에 포함할 자료", |ui| {
                 for (id, source) in &candidates {
                     let mut selected = sources.contains(*id);
-                    if ui.checkbox(&mut selected, &source.title).changed() {
+                    if crate::theme::check(ui, &mut selected, &source.title).changed() {
                         if selected {
                             sources.insert((*id).into());
                         } else {
@@ -551,7 +551,7 @@ pub(crate) fn evaluation(a: &mut Atlas, ui: &mut egui::Ui, case: &mut DecisionCa
             for (index, criterion) in case.score.entries.iter_mut().enumerate() {
                 ui.push_id(index, |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut criterion.name)
+                        crate::theme::field(&mut criterion.name)
                             .desired_width(130.)
                             .char_limit(120),
                     );
@@ -597,7 +597,7 @@ fn source_selector(a: &Atlas, ui: &mut egui::Ui, case: &mut DecisionCase, stage:
         .unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
         let query = ui.add(
-            egui::TextEdit::singleline(&mut state.query)
+            crate::theme::field(&mut state.query)
                 .hint_text("자료 제목 또는 검색어")
                 .char_limit(120),
         );
@@ -856,7 +856,7 @@ fn evidence_rows(a: &mut Atlas, ui: &mut egui::Ui, case: &mut DecisionCase, stag
                         let against =
                             ui.selectable_value(&mut link.direction, Direction::Opposing, "반대");
                         ui_audit::mark_scrolled(ui, &against, "반대 근거로 지정", "button");
-                        ui.checkbox(&mut link.confirmed, "출처와 내용 확인");
+                        crate::theme::check(ui, &mut link.confirmed, "출처와 내용 확인");
                     });
                     egui::ComboBox::from_id_salt("evidence-kind")
                         .selected_text(evidence_kind(link.kind))
@@ -882,9 +882,12 @@ fn evidence_rows(a: &mut Atlas, ui: &mut egui::Ui, case: &mut DecisionCase, stag
                     });
                     if let Some(thesis) = &case.thesis {
                         let mut related = link.thesis_id.as_ref() == Some(&thesis.id);
-                        if ui
-                            .checkbox(&mut related, format!("가설 연결 · {}", thesis.title))
-                            .changed()
+                        if crate::theme::check(
+                            ui,
+                            &mut related,
+                            format!("가설 연결 · {}", thesis.title),
+                        )
+                        .changed()
                         {
                             link.thesis_id = related.then(|| thesis.id.clone());
                         }
@@ -1085,7 +1088,7 @@ fn optional_number(ui: &mut egui::Ui, key: &str, label: &str, number: &mut Optio
     ui.push_id(key, |ui| {
         ui.horizontal_wrapped(|ui| {
             let mut present = number.is_some();
-            if ui.checkbox(&mut present, label).changed() {
+            if crate::theme::check(ui, &mut present, label).changed() {
                 *number = present.then_some(0.);
             }
             if let Some(value) = number {
@@ -1211,6 +1214,7 @@ fn retrospective(
     ui: &mut egui::Ui,
     case: &mut DecisionCase,
     snapshots: &[crate::decision_engine::DecisionSnapshot],
+    local_colors: bool,
 ) {
     use crate::decision_engine::ReviewOutcome;
     if snapshots.is_empty() {
@@ -1229,7 +1233,7 @@ fn retrospective(
         .find(|snapshot| snapshot.id == draft.snapshot_id)
         .map_or_else(
             || "선택".into(),
-            |row| crate::decision_workspace::local_timestamp(&row.approved_at),
+            |row| crate::domain::local_time(&row.approved_at),
         );
     egui::ComboBox::from_id_salt("outcome-snapshot")
         .selected_text(label)
@@ -1238,7 +1242,7 @@ fn retrospective(
                 ui.selectable_value(
                     &mut draft.snapshot_id,
                     row.id.clone(),
-                    crate::decision_workspace::local_timestamp(&row.approved_at),
+                    crate::domain::local_time(&row.approved_at),
                 );
             }
         });
@@ -1259,7 +1263,7 @@ fn retrospective(
                             quote.price, quote.date, quote.source
                         ));
                     }
-                    crate::decision_finance::show_summary(ui, &snapshot.case.finance);
+                    crate::decision_finance::show_summary(ui, &snapshot.case.finance, local_colors);
                     for item in snapshot.case.evidence.iter().filter(|item| {
                         item.direction == crate::decision_engine::Direction::Opposing
                     }) {
@@ -1335,7 +1339,7 @@ fn retrospective(
         ui.horizontal_wrapped(|ui| {
             for kind in ERROR_TYPES {
                 let mut selected = draft.errors.iter().any(|value| value == kind);
-                if ui.checkbox(&mut selected, *kind).changed() {
+                if crate::theme::check(ui, &mut selected, *kind).changed() {
                     if selected {
                         draft.errors.push((*kind).into());
                     } else {
@@ -1361,7 +1365,7 @@ fn retrospective(
     for review in case.outcomes.iter().rev() {
         egui::CollapsingHeader::new(format!(
             "{} · {}",
-            crate::decision_workspace::local_timestamp(&review.recorded),
+            crate::domain::local_time(&review.recorded),
             outcome_name(review.outcome)
         ))
         .default_open(true)
@@ -1454,7 +1458,7 @@ pub(crate) fn stage_body(
         }
         Stage::Execution => execution(ui, case),
         Stage::Retrospective => {
-            retrospective(ui, case, snapshots);
+            retrospective(ui, case, snapshots, a.prefs.layout.local_colors);
             ui.collapsing("투자 일기와 종목 리뷰 연결", |ui| {
                 source_selector(a, ui, case, stage);
                 evidence_rows(a, ui, case, stage);

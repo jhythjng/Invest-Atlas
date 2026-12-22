@@ -67,11 +67,14 @@ pub fn render(a: &mut Atlas, ui: &mut egui::Ui) {
 
 fn body(a: &mut Atlas, ui: &mut egui::Ui) {
     let width = ui.available_width();
-    ui.label(theme::headline(
+    crate::page_kit::header(
+        ui,
+        a.t("설정", "Settings"),
         a.t("작업 공간 설정", "Workspace settings"),
-        27.,
-    ));
-    ui.add_space(8.);
+        "",
+        |_| {},
+    );
+    ui.add_space(crate::page_kit::GAP - ui.spacing().item_spacing.y);
     if width >= 720. && ui.ctx().screen_rect().width() >= 1000. {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 14.;
@@ -194,11 +197,29 @@ pub(crate) fn row(
         ui.label(egui::RichText::new(label).strong());
         ui.label(egui::RichText::new(description).small().weak());
     };
+    // A line above every row but the first, so a section does not end on one.
+    if ui.cursor().top() > ui.max_rect().top() + 1. {
+        crate::page_kit::rule(ui);
+    }
     ui.add_space(8.);
-    if ui.available_width() >= 610. {
-        ui.columns(2, |columns| {
-            heading(&mut columns[0]);
-            control(&mut columns[1]);
+    let width = ui.available_width();
+    if width >= 610. {
+        ui.horizontal_top(|ui| {
+            let layout = egui::Layout::top_down(egui::Align::Min);
+            let gap = ui.spacing().item_spacing.x + 16.;
+            let left = (width * 0.44).min(440.);
+            ui.allocate_ui_with_layout(egui::vec2(left, 0.), layout, |ui| {
+                ui.set_width(left);
+                heading(ui);
+            });
+            ui.add_space(16.);
+            // Controls keep their own width at the left of their column; a
+            // justified column stretched every button across it.
+            let right = width - left - gap;
+            ui.allocate_ui_with_layout(egui::vec2(right, 0.), layout, |ui| {
+                ui.set_width(right);
+                control(ui);
+            });
         });
     } else {
         heading(ui);
@@ -206,7 +227,6 @@ pub(crate) fn row(
         control(ui);
     }
     ui.add_space(8.);
-    ui.separator();
 }
 
 fn general(a: &mut Atlas, ui: &mut egui::Ui) {
@@ -215,7 +235,7 @@ fn general(a: &mut Atlas, ui: &mut egui::Ui) {
         "인터페이스 언어",
         "지원되는 메뉴와 레이블에 바로 적용합니다.",
         |ui| {
-            if ui.checkbox(&mut a.prefs.english, "English").changed() {
+            if crate::theme::check(ui, &mut a.prefs.english, "English").changed() {
                 a.persist();
             }
         },
@@ -238,7 +258,7 @@ fn general(a: &mut Atlas, ui: &mut egui::Ui) {
                     ui.label(crate::theme::headline(hub.ko, 13.));
                     for &(ko, _, page) in hub.pages {
                         let mut visible = !a.prefs.hidden.contains(&page);
-                        if ui.checkbox(&mut visible, ko).changed() {
+                        if crate::theme::check(ui, &mut visible, ko).changed() {
                             if visible {
                                 a.prefs.hidden.retain(|item| item != &page);
                             } else {
@@ -322,7 +342,7 @@ fn appearance(a: &mut Atlas, ui: &mut egui::Ui) {
         "인스펙터",
         "문서 속성과 관련 자료를 오른쪽에 표시합니다.",
         |ui| {
-            changed |= ui.checkbox(&mut a.prefs.right_panel, "표시").changed();
+            changed |= crate::theme::check(ui, &mut a.prefs.right_panel, "표시").changed();
         },
     );
     if changed {
@@ -335,7 +355,12 @@ fn appearance(a: &mut Atlas, ui: &mut egui::Ui) {
 }
 
 fn theme_swatch(ui: &mut egui::Ui, theme: Theme, selected: bool) -> egui::Response {
-    let response = ui.add_sized([120., 63.], egui::Button::new("").selected(selected));
+    let response = ui.add_sized(
+        [120., 63.],
+        egui::Button::new("")
+            .selected(selected)
+            .corner_radius(crate::theme::RADIUS_CONTROL),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, theme.name())
     });
@@ -409,7 +434,7 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
         "화면 애니메이션",
         "패널과 메뉴에 짧은 전환을 사용합니다.",
         |ui| {
-            changed |= ui.checkbox(&mut layout.animations, "사용").changed();
+            changed |= crate::theme::check(ui, &mut layout.animations, "사용").changed();
         },
     );
     row(
@@ -417,34 +442,29 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
         "한국 시장 색상",
         "상승은 적색, 하락은 청색으로 표시합니다.",
         |ui| {
-            changed |= ui.checkbox(&mut layout.local_colors, "사용").changed();
+            changed |= crate::theme::check(ui, &mut layout.local_colors, "사용").changed();
         },
     );
-    ui.separator();
+    crate::page_kit::rule(ui);
+    ui.add_space(8.);
     ui.label(theme::headline("리포트 시각화", 17.));
     ui.weak("그래프와 이미지는 원본 또는 유형별 비율을 유지합니다.");
     changed |= crate::document_viewer::visual_controls(ui, &mut a.prefs.layout.reader.visuals);
-    let mut title_width = a
-        .prefs
-        .layout
-        .reader
-        .list_title_width
-        .unwrap_or(crate::writing::report_list::TITLE_WIDTH);
+    let limit = &mut a.prefs.layout.reader.list_title_width;
     row(
         ui,
         "리포트 목록 제목 너비",
-        "글로벌 인텔리전스, 텔레그램, 리서치 라이브러리 목록에 적용합니다.",
+        "글로벌 인텔리전스, 텔레그램, 리서치 라이브러리 목록에 적용합니다. 자동은 창 너비에 맞춥니다.",
         |ui| {
-            if ui
-                .add(
-                    egui::Slider::new(&mut title_width, 280. ..=760.)
-                        .step_by(20.)
-                        .suffix(" px"),
-                )
-                .changed()
-            {
-                a.prefs.layout.reader.list_title_width = Some(title_width);
+            let mut auto = limit.is_none();
+            if crate::theme::check(ui, &mut auto, "자동").changed() {
+                *limit = (!auto).then_some(crate::writing::report_list::TITLE_WIDTH);
                 changed = true;
+            }
+            if let Some(width) = limit {
+                changed |= ui
+                    .add(egui::Slider::new(width, 280. ..=760.).step_by(20.).suffix(" px"))
+                    .changed();
             }
         },
     );
@@ -505,28 +525,33 @@ fn backup(a: &mut Atlas, ui: &mut egui::Ui) {
     );
     if !a.backups.is_empty() {
         ui.add_space(12.);
-        ui.label(egui::RichText::new("저장된 백업").strong());
-        for item in a.backups.clone() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(format!(
-                    "{} · {:.2} MB",
-                    item.created,
-                    item.bytes as f64 / 1_048_576.
-                ));
-                if ui.small_button("검사").clicked() {
-                    a.send(Command::Verify(item.path.clone()));
-                }
-                if ui.small_button("복원").clicked() {
-                    a.restore_path = Some(item.path.clone());
-                }
-                if crate::deletion::button(ui, a.prefs.english, false).clicked() {
-                    crate::deletion::ask(
-                        a,
-                        crate::deletion::Target::Stored(crate::deletion::Stored::Backup(item.path)),
-                        &item.created,
-                        false,
-                    );
-                }
+        ui.label(theme::headline("저장된 백업", 17.));
+        for (index, item) in a.backups.clone().into_iter().enumerate() {
+            if index > 0 {
+                crate::page_kit::rule(ui);
+            }
+            crate::page_kit::row(ui, |ui| {
+                ui.set_min_height(32.);
+                ui.strong(crate::domain::local_time(&item.created));
+                ui.weak(format!("{:.2} MB", item.bytes as f64 / 1_048_576.));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::deletion::button(ui, a.prefs.english, false).clicked() {
+                        crate::deletion::ask(
+                            a,
+                            crate::deletion::Target::Stored(crate::deletion::Stored::Backup(
+                                item.path.clone(),
+                            )),
+                            crate::domain::local_time(&item.created),
+                            false,
+                        );
+                    }
+                    if ui.button("복원").clicked() {
+                        a.restore_path = Some(item.path.clone());
+                    }
+                    if ui.button("검사").clicked() {
+                        a.send(Command::Verify(item.path.clone()));
+                    }
+                });
             });
         }
     }
@@ -578,7 +603,7 @@ fn data(a: &mut Atlas, ui: &mut egui::Ui) {
         "개선 메모",
         "F12로 남긴 화면과 한 줄 메모를 데이터 폴더의 개선 메모 폴더에 모읍니다. 백업에는 들어가지 않습니다.",
         |ui| {
-            let (open, done) = crate::improvement_notes::counts(&a.root);
+            let (open, done) = note_counts(a, ui.ctx());
             ui.label(format!("개선요청 {open}건 · 완료 {done}건"));
             ui.horizontal_wrapped(|ui| {
                 if ui.button("목록 보기").clicked() {
@@ -605,6 +630,20 @@ fn data(a: &mut Atlas, ui: &mut egui::Ui) {
             }
         },
     );
+}
+
+/// The number of notes in each folder, read again every two seconds rather
+/// than on every frame.
+fn note_counts(a: &Atlas, ctx: &egui::Context) -> (usize, usize) {
+    let id = egui::Id::new("settings-note-counts");
+    let now = ctx.input(|i| i.time);
+    let kept = ctx.data(|d| d.get_temp::<(f64, (usize, usize))>(id));
+    if let Some((_, counts)) = kept.filter(|(read, _)| now - read < 2.) {
+        return counts;
+    }
+    let counts = crate::improvement_notes::counts(&a.root);
+    ctx.data_mut(|d| d.insert_temp(id, (now, counts)));
+    counts
 }
 
 fn analysis(a: &mut Atlas, ui: &mut egui::Ui) {
@@ -651,7 +690,7 @@ fn analysis(a: &mut Atlas, ui: &mut egui::Ui) {
                     a.template_editor = Some(Template {
                         deleted: false,
                         id: id(),
-                        name: "새 질문지 / New template".into(),
+                        name: "새 질문지".into(),
                         body: String::new(),
                     });
                 }

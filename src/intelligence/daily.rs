@@ -647,7 +647,7 @@ fn saved_list(a: &mut Atlas, d: &mut Daily, ui: &mut egui::Ui, chosen: &mut Opti
                 let mut checked = d.checked.contains(&item.batch);
                 if ui
                     .push_id(&item.batch, |ui| {
-                        ui.add_enabled(!d.busy, egui::Checkbox::without_text(&mut checked))
+                        ui.add_enabled(!d.busy, crate::theme::Check::new(&mut checked, ""))
                             .on_hover_text("리서치 선택")
                             .changed()
                     })
@@ -962,7 +962,7 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
             });
         ui.label(if edit.kind == "x" { "계정" } else { "이름" });
         ui.add(
-            egui::TextEdit::singleline(&mut edit.handle)
+            crate::theme::field(&mut edit.handle)
                 .desired_width(150.0)
                 .hint_text(if edit.kind == "x" {
                     "@계정"
@@ -972,9 +972,9 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
         );
         if edit.kind == "ai" {
             ui.label("모델");
-            ui.add(egui::TextEdit::singleline(&mut edit.model).desired_width(130.0));
+            ui.add(crate::theme::field(&mut edit.model).desired_width(130.0));
             ui.label("프롬프트");
-            ui.add(egui::TextEdit::singleline(&mut edit.prompt).desired_width(150.0));
+            ui.add(crate::theme::field(&mut edit.prompt).desired_width(150.0));
             ui.menu_button("목록", |ui| {
                 for (name, _) in super::view::PROMPTS {
                     if ui.button(name).clicked() {
@@ -986,7 +986,7 @@ fn origin_bar(a: &Atlas, d: &mut Daily, r: &Reader, ui: &mut egui::Ui) {
         }
         ui.label("게시일");
         ui.add(
-            egui::TextEdit::singleline(&mut edit.posted)
+            crate::theme::field(&mut edit.posted)
                 .desired_width(96.0)
                 .hint_text("YYYY-MM-DD"),
         );

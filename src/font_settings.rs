@@ -133,7 +133,7 @@ pub(crate) fn font_choices(
     let mut picked = None;
     let mut query: String = ui.data(|d| d.get_temp(query_id)).unwrap_or_default();
     let search = ui.add(
-        egui::TextEdit::singleline(&mut query)
+        crate::theme::field(&mut query)
             .hint_text(t("글꼴 이름 찾기", "Find a font"))
             .desired_width(f32::INFINITY),
     );
@@ -425,7 +425,6 @@ fn preview(a: &Atlas, ui: &mut egui::Ui) {
 /// The settings section.
 pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
-    ui.add_space(8.);
     if let Some(problem) = fonts::problem() {
         ui.add_space(2.);
         ui.colored_label(ui.visuals().warn_fg_color, problem);

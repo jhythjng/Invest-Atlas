@@ -27,6 +27,7 @@ Studio 0.18.0 소스 기준이다. 요구사항과 과거 설계의 이행 여�
 
 | 영역 | 코드 진입점 |
 | --- | --- |
+| 가치 평가·시나리오 계산 화면 | [계산식](src/analytics.rs) · [화면](src/calculators.rs) · [리뷰 비교](src/review_compare.rs) |
 | 공통 문서·블록·검색·연결 | [문서 모델](src/domain.rs) · [DB](src/database.rs) · [편집](src/writing.rs) · [블록](src/writing/blocks.rs) · [연결](src/knowledge_links.rs) |
 | 기업·재무·리뷰·가설 | [기업 연구·재무](src/research_view.rs) · [개요](src/company_overview.rs) · [연구 맥락](src/research_context.rs) · [리뷰 이력](src/review_compare.rs) · [계산](src/analytics.rs) |
 | 시장·관심 종목·포트폴리오 | [연구 데스크](src/research_desk.rs) · [시장 평가](src/market_outlook.rs) · [관심 종목](src/market_watchlist.rs) · [자동완성](src/stock_suggest.rs) · [포트폴리오](src/portfolio_overview.rs) |

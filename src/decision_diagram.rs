@@ -823,7 +823,8 @@ pub(crate) fn show(
         if horizontal {
             306.
         } else {
-            (ui.available_height() - 183.).clamp(112., 222.)
+            // The step being worked on keeps the larger part of a short window.
+            (ui.available_height() - 240.).clamp(112., 222.)
         }
     } else if horizontal {
         111.

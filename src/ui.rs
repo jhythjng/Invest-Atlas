@@ -5,18 +5,18 @@ use crate::{
     domain::*,
     page_kit, theme,
 };
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ValuationForm {
-    profit: f64,
+    pub(crate) profit: f64,
     pub(crate) multiple: f64,
-    shares: f64,
+    pub(crate) shares: f64,
     pub(crate) current: f64,
     pub(crate) years: f64,
-    dividend: f64,
-    dilution: f64,
+    pub(crate) dividend: f64,
+    pub(crate) dilution: f64,
     pub(crate) unit: usize,
 }
 impl ValuationForm {
@@ -33,6 +33,34 @@ impl ValuationForm {
             self.dividend,
             self.dilution / 100.,
         )
+    }
+
+    /// Income, multiple, shares, price, years, dividend and dilution, in the
+    /// order the form asks for them.
+    pub(crate) fn inputs(&self) -> [f64; 7] {
+        [
+            self.profit,
+            self.multiple,
+            self.shares,
+            self.current,
+            self.years,
+            self.dividend,
+            self.dilution,
+        ]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sample() -> Self {
+        Self {
+            profit: 840.,
+            multiple: 14.,
+            shares: 56_000_000.,
+            current: 17_500.,
+            years: 2.,
+            dividend: 500.,
+            dilution: 1.2,
+            unit: 1,
+        }
     }
 }
 
@@ -102,17 +130,30 @@ impl Default for ScenarioForm {
         }
     }
 }
+/// The half of a "한국어 / English" label in the interface language. The
+/// record forms were written with both; showing both made every label long.
+pub(crate) fn one(label: &str) -> &str {
+    label.split_once(" / ").map_or(label, |(ko, en)| {
+        if ENGLISH.load(std::sync::atomic::Ordering::Relaxed) {
+            en
+        } else {
+            ko
+        }
+    })
+}
+static ENGLISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn subtitle(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).small().weak());
 }
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
     ui.label(label);
-    ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY));
+    ui.add(crate::theme::field(value).desired_width(f32::INFINITY));
 }
 fn area(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) {
     ui.label(RichText::new(label).strong());
     ui.add(
-        egui::TextEdit::multiline(value)
+        crate::theme::area(value)
             .desired_width(f32::INFINITY)
             .desired_rows(rows),
     );
@@ -120,13 +161,13 @@ fn area(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) {
 fn optional_number(ui: &mut egui::Ui, label: &str, v: &mut Option<f64>) {
     ui.horizontal(|ui| {
         let mut has = v.is_some();
-        if ui.checkbox(&mut has, label).changed() {
+        if crate::theme::check(ui, &mut has, label).changed() {
             *v = if has { Some(0.) } else { None };
         }
         if let Some(v) = v {
             ui.add(egui::DragValue::new(v).speed(1.));
         } else {
-            subtitle(ui, "미입력 / Missing");
+            subtitle(ui, one("미입력 / Missing"));
         }
     });
 }
@@ -145,6 +186,7 @@ pub(crate) fn decision_workspace(a: &Atlas) -> bool {
 }
 
 pub fn render(a: &mut Atlas, ctx: &egui::Context) {
+    ENGLISH.store(a.prefs.english, std::sync::atomic::Ordering::Relaxed);
     crate::reading_tools::publish(a, ctx);
     render_screens(a, ctx);
     crate::reading_tools::settle(a, ctx);
@@ -377,10 +419,14 @@ fn central(
     }
     if !reader && !fullscreen && !a.failed_documents.is_empty() {
         card(ui, |ui| {
-            ui.label("저장되지 않은 복구 초안 / Unsaved recovery drafts");
+            ui.label(one("저장되지 않은 복구 초안 / Unsaved recovery drafts"));
             for d in a.failed_documents.clone() {
                 if ui
-                    .button(format!("복구 편집 / Recover: {}", d.display_title()))
+                    .button(format!(
+                        "{} {}",
+                        one("복구 편집 / Recover"),
+                        d.display_title()
+                    ))
                     .clicked()
                 {
                     a.flush("복구 전 저장");
@@ -419,9 +465,9 @@ fn central(
         Page::Dashboard => ws::home(a, ui),
         Page::Stocks(held) => stocks(a, ui, held),
         Page::Settings => crate::settings::render(a, ui),
-        Page::Valuation => valuation(a, ui),
-        Page::Scenarios => scenarios(a, ui),
-        Page::Compare => compare(a, ui),
+        Page::Valuation => crate::calculators::valuation(a, ui),
+        Page::Scenarios => crate::calculators::scenarios(a, ui),
+        Page::Compare => crate::review_compare::show(a, ui),
         Page::Search if a.editor.is_none() => crate::workspace::actions::show_search(a, ui),
         Page::Documents(Kind::Decision) if a.editor.is_none() => {
             if crate::decision_workspace::legacy(a) {
@@ -538,8 +584,13 @@ pub(crate) fn documents(a: &mut Atlas, ui: &mut egui::Ui) {
                                     }
                                     let mut month = None;
                                     for doc in a.documents.clone() {
-                                        month_heading(ui, a.prefs.english, &mut month, &doc.date);
-                                        crate::workspace::docrow(a, ui, &doc);
+                                        let first = month_heading(
+                                            ui,
+                                            a.prefs.english,
+                                            &mut month,
+                                            &doc.date,
+                                        );
+                                        crate::workspace::docrow(a, ui, &doc, first);
                                     }
                                 });
                         });
@@ -568,7 +619,7 @@ pub(crate) fn documents(a: &mut Atlas, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         if a.active_stock.is_none() {
             if a.prefs.page == Page::Documents(Kind::Note) {
-                ui.heading(a.t("연구 노트", "Research notes"));
+                ui.label(theme::headline(a.t("연구 노트", "Research notes"), 22.));
                 let mut unclassified = a.filter.unclassified_only;
                 ui.selectable_value(&mut unclassified, true, a.t("미분류", "Unclassified"));
                 ui.selectable_value(&mut unclassified, false, a.t("모든 자료", "All research"));
@@ -578,7 +629,7 @@ pub(crate) fn documents(a: &mut Atlas, ui: &mut egui::Ui) {
                     a.refresh();
                 }
             } else {
-                ui.heading(a.prefs.page.label(a.prefs.english));
+                ui.label(theme::headline(a.prefs.page.label(a.prefs.english), 22.));
             }
         }
         if decisions {
@@ -630,10 +681,18 @@ pub(crate) fn documents(a: &mut Atlas, ui: &mut egui::Ui) {
         |ui| {
             if !decisions {
                 archive = ui
-                    .add(egui::Button::new(t("보관함", "Archive")).selected(archived))
+                    .add(
+                        egui::Button::new(t("보관함", "Archive"))
+                            .selected(archived)
+                            .corner_radius(crate::theme::RADIUS_CONTROL),
+                    )
                     .clicked();
                 select = ui
-                    .add(egui::Button::new(t("선택", "Select")).selected(multi))
+                    .add(
+                        egui::Button::new(t("선택", "Select"))
+                            .selected(multi)
+                            .corner_radius(crate::theme::RADIUS_CONTROL),
+                    )
                     .clicked();
             }
         },
@@ -796,10 +855,18 @@ fn record_page(a: &mut Atlas, ui: &mut egui::Ui) {
         count.as_deref(),
         |ui| {
             archive = ui
-                .add(egui::Button::new(t("보관함", "Archive")).selected(archived))
+                .add(
+                    egui::Button::new(t("보관함", "Archive"))
+                        .selected(archived)
+                        .corner_radius(crate::theme::RADIUS_CONTROL),
+                )
                 .clicked();
             select = ui
-                .add(egui::Button::new(t("선택", "Select")).selected(multi))
+                .add(
+                    egui::Button::new(t("선택", "Select"))
+                        .selected(multi)
+                        .corner_radius(crate::theme::RADIUS_CONTROL),
+                )
                 .clicked();
         },
         |ui| {
@@ -1014,14 +1081,15 @@ fn record_rows(a: &mut Atlas, ui: &mut egui::Ui, decisions: bool) {
         .show(ui, |ui| {
             let months = !decisions && a.prefs.page == Page::Documents(Kind::Journal);
             let mut month = None;
-            for d in a.documents.clone() {
+            for (index, d) in a.documents.clone().into_iter().enumerate() {
+                let mut first = index == 0;
                 if months {
-                    month_heading(ui, a.prefs.english, &mut month, &d.date);
+                    first |= month_heading(ui, a.prefs.english, &mut month, &d.date);
                 }
                 if decisions && d.kind == Kind::Decision {
-                    crate::decision_list::row(a, ui, &d);
+                    crate::decision_list::row(a, ui, &d, first);
                 } else {
-                    crate::workspace::docrow(a, ui, &d);
+                    crate::workspace::docrow(a, ui, &d, first);
                 }
             }
             if a.filter.offset == 0 && a.documents.len() < 60 {
@@ -1054,16 +1122,19 @@ fn record_rows(a: &mut Atlas, ui: &mut egui::Ui, decisions: bool) {
 }
 
 /// Month overline over the first journal entry of each month, as diary apps
-/// group their entries. The journal list is in entry-date order.
-fn month_heading(ui: &mut egui::Ui, english: bool, last: &mut Option<String>, date: &str) {
-    let Some(month) = date.get(..7) else { return };
+/// group their entries. The journal list is in entry-date order. Returns
+/// true when a new month starts here.
+fn month_heading(ui: &mut egui::Ui, english: bool, last: &mut Option<String>, date: &str) -> bool {
+    let Some(month) = date.get(..7) else {
+        return false;
+    };
     if last.as_deref() == Some(month) {
-        return;
+        return false;
     }
     let first = last.is_none();
     *last = Some(month.to_owned());
     let Ok(day) = chrono::NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d") else {
-        return;
+        return false;
     };
     ui.add_space(if first { 2. } else { 10. });
     let text = if english {
@@ -1072,6 +1143,7 @@ fn month_heading(ui: &mut egui::Ui, english: bool, last: &mut Option<String>, da
         day.format("%Y년 %-m월").to_string()
     };
     ui.label(theme::overline(ui, text));
+    true
 }
 
 fn decision_list_view(a: &mut Atlas, ui: &mut egui::Ui) {
@@ -1133,7 +1205,10 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
     };
     crate::writing::find(a, ui, &d);
     if d.deleted {
-        ui.colored_label(ui.visuals().warn_fg_color, "삭제된 기록 / Deleted entry");
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            one("삭제된 기록 / Deleted entry"),
+        );
     }
     let width = ui
         .available_width()
@@ -1213,19 +1288,19 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
             crate::writing::questions(a, ui, &mut d);
         }
         if decision {
-            field(ui, "태그 / Tags", &mut d.tags);
+            field(ui, one("태그 / Tags"), &mut d.tags);
         } else {
         ui.collapsing("문서 속성 · 날짜, 종목, 태그", |ui| {
             ui.horizontal(|ui| {
-                ui.label("날짜 / Date");
-                ui.add(egui::TextEdit::singleline(&mut d.date).desired_width(125.));
-                ui.label("태그 / Tags");
-                ui.add(egui::TextEdit::singleline(&mut d.tags).desired_width(ui.available_width()));
+                ui.label(one("날짜 / Date"));
+                ui.add(crate::theme::field(&mut d.date).desired_width(125.));
+                ui.label(one("태그 / Tags"));
+                ui.add(crate::theme::field(&mut d.tags).desired_width(ui.available_width()));
             });
             if chrono::NaiveDate::parse_from_str(&d.date, "%Y-%m-%d").is_err() {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
-                    "날짜는 YYYY-MM-DD 형식이어야 저장됩니다 / Date must be YYYY-MM-DD",
+                    one("날짜는 YYYY-MM-DD 형식이어야 저장됩니다 / Date must be YYYY-MM-DD"),
                 );
             }
             if d.kind != Kind::Decision {
@@ -1242,22 +1317,22 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
             }
         });
         }
-        ui.collapsing("사실 · 해석 · 반증 · 출처 / Evidence & next steps",|ui|{area(ui,"객관적인 사실 / Facts",&mut d.facts,3);area(ui,"개인적인 해석 / Interpretation",&mut d.interpretation,3);area(ui,"반대 증거 · 반증 조건 / Counter evidence & invalidation",&mut d.counter,3);area(ui,"향후 확인할 사항 / Next review questions",&mut d.next,3);area(ui,"출처 · 신뢰도 · 자료 날짜 / Sources, reliability & dates",&mut d.sources,3);});
+        ui.collapsing(one("사실 · 해석 · 반증 · 출처 / Evidence & next steps"),|ui|{area(ui,one("객관적인 사실 / Facts"),&mut d.facts,3);area(ui,one("개인적인 해석 / Interpretation"),&mut d.interpretation,3);area(ui,one("반대 증거 · 반증 조건 / Counter evidence & invalidation"),&mut d.counter,3);area(ui,one("향후 확인할 사항 / Next review questions"),&mut d.next,3);area(ui,one("출처 · 신뢰도 · 자료 날짜 / Sources, reliability & dates"),&mut d.sources,3);});
         if matches!(d.kind, Kind::Journal | Kind::Decision) {
-            ui.collapsing("감정과 실행 기록 / Emotion & execution", |ui| {
-                field(ui, "현재 심리 / Mood", &mut d.mood);
+            ui.collapsing(one("감정과 실행 기록 / Emotion & execution"), |ui| {
+                field(ui, one("현재 심리 / Mood"), &mut d.mood);
                 for (label, value) in [
-                    ("공포 / Fear", &mut d.fear),
-                    ("탐욕 / Greed", &mut d.greed),
-                    ("매수 충동 / Buy impulse", &mut d.buy_impulse),
-                    ("매도 충동 / Sell impulse", &mut d.sell_impulse),
-                    ("확신도 / Conviction", &mut d.confidence),
+                    (one("공포 / Fear"), &mut d.fear),
+                    (one("탐욕 / Greed"), &mut d.greed),
+                    (one("매수 충동 / Buy impulse"), &mut d.buy_impulse),
+                    (one("매도 충동 / Sell impulse"), &mut d.sell_impulse),
+                    (one("확신도 / Conviction"), &mut d.confidence),
                 ] {
                     ui.add(egui::Slider::new(value, 0.0..=100.).text(label));
                 }
-                ui.checkbox(&mut d.traded, "실제 매매함 / Traded");
+                crate::theme::check(ui, &mut d.traded, one("실제 매매함 / Traded"));
                 if d.kind == Kind::Journal {
-                    field(ui, "오늘의 판단 / Decision", &mut d.status);
+                    field(ui, one("오늘의 판단 / Decision"), &mut d.status);
                 }
             });
         }
@@ -1268,36 +1343,36 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
             if !d.review_due.is_empty() && chrono::NaiveDate::parse_from_str(&d.review_due,"%Y-%m-%d").is_err(){ui.weak("일정에 표시하려면 YYYY-MM-DD 형식으로 입력하세요.");}
             area(ui,"판단 변경 이유",&mut d.change_reason,2);
         });
-        egui::ComboBox::from_label("가설 상태 / Thesis status").selected_text(&d.status).show_ui(ui,|ui|{for state in ["검증 중","강화됨","유지됨","약화됨","반증됨","실현됨","폐기됨"]{ui.selectable_value(&mut d.status,state.into(),state);}});ui.add(egui::Slider::new(&mut d.confidence,0.0..=100.).text("확신도 / Conviction"));}
-        if d.kind==Kind::Event{subtitle(ui,"날짜는 위 날짜 필드에 입력합니다. 이 버전은 목록형 일정 기록이며 종료 중 알림이나 반복 알림은 없습니다. / List-only events; no background notifications.");ui.checkbox(&mut d.traded,"완료 / Done");}
+        egui::ComboBox::from_label(one("가설 상태 / Thesis status")).selected_text(&d.status).show_ui(ui,|ui|{for state in ["검증 중","강화됨","유지됨","약화됨","반증됨","실현됨","폐기됨"]{ui.selectable_value(&mut d.status,state.into(),state);}});ui.add(egui::Slider::new(&mut d.confidence,0.0..=100.).text(one("확신도 / Conviction")));}
+        if d.kind==Kind::Event{subtitle(ui,one("날짜는 위 날짜 필드에 입력합니다. 이 버전은 목록형 일정 기록이며 종료 중 알림이나 반복 알림은 없습니다. / List-only events; no background notifications."));crate::theme::check(ui, &mut d.traded,one("완료 / Done"));}
         if d.kind==Kind::Review{
-            ui.collapsing("판단 시점의 수치 / Snapshot values",|ui|{subtitle(ui,"당시의 수치를 직접 입력하세요. 이후 자동 변경되지 않습니다. 동일 통화와 단위로 비교하세요.");optional_number(ui,"당시 주가 / Price",&mut d.price);
+            ui.collapsing(one("판단 시점의 수치 / Snapshot values"),|ui|{subtitle(ui,"당시의 수치를 직접 입력하세요. 이후 자동 변경되지 않습니다. 동일 통화와 단위로 비교하세요.");optional_number(ui,one("당시 주가 / Price"),&mut d.price);
                 review_quote(a,ui,&mut d);
-                optional_number(ui,"주당 적정가치 / Fair value per share",&mut d.fair_value);optional_number(ui,"예상 순이익 / Expected net income",&mut d.expected_profit);
+                optional_number(ui,one("주당 적정가치 / Fair value per share"),&mut d.fair_value);optional_number(ui,one("예상 순이익 / Expected net income"),&mut d.expected_profit);
                 field(ui,"추정 대상 기간 (예: 2027 FY, 2027 Q1)",&mut d.forecast_period);field(ui,"순이익 단위 (예: 억원)",&mut d.forecast_unit);field(ui,"회계 기준 (예: IFRS 연결)",&mut d.forecast_basis);
-                optional_number(ui,"공시 순이익 / Reported net income",&mut d.reported_profit);
-                field(ui,"공시 실적 기간 / Period",&mut d.earnings_period);
-                field(ui,"공시 출처 / Source",&mut d.earnings_source);
-                optional_number(ui,"시가총액 / Market cap",&mut d.market_cap);optional_number(ui,"적정 시가총액 (종목 기준 통화)",&mut d.fair_cap);
-                optional_number(ui,"기대수익률 (%) / Expected return",&mut d.expected_return_pct);
-                optional_number(ui,"포트폴리오 비중 (%) / Portfolio weight",&mut d.portfolio_weight_pct);
-                area(ui,"투자 가설 / Thesis",&mut d.thesis_at_review,2);
-                field(ui,"투자 판단 / Decision",&mut d.decision_at_review);
-                field(ui,"감정 상태 / Emotion",&mut d.emotion_at_review);ui.add(egui::Slider::new(&mut d.confidence,0.0..=100.).text("확신도 / Conviction"));});
-            if a.desk.review_mode==2{ui.add_space(12.);ui.heading("구조화된 리뷰 / Structured review");subtitle(ui,"필요한 영역만 평가하세요. 미평가 항목은 중립 점수로 계산하지 않습니다.");
+                optional_number(ui,one("공시 순이익 / Reported net income"),&mut d.reported_profit);
+                field(ui,one("공시 실적 기간 / Period"),&mut d.earnings_period);
+                field(ui,one("공시 출처 / Source"),&mut d.earnings_source);
+                optional_number(ui,one("시가총액 / Market cap"),&mut d.market_cap);optional_number(ui,"적정 시가총액 (종목 기준 통화)",&mut d.fair_cap);
+                optional_number(ui,one("기대수익률 (%) / Expected return"),&mut d.expected_return_pct);
+                optional_number(ui,one("포트폴리오 비중 (%) / Portfolio weight"),&mut d.portfolio_weight_pct);
+                area(ui,one("투자 가설 / Thesis"),&mut d.thesis_at_review,2);
+                field(ui,one("투자 판단 / Decision"),&mut d.decision_at_review);
+                field(ui,one("감정 상태 / Emotion"),&mut d.emotion_at_review);ui.add(egui::Slider::new(&mut d.confidence,0.0..=100.).text(one("확신도 / Conviction")));});
+            if a.desk.review_mode==2{ui.add_space(12.);ui.label(theme::headline(one("구조화된 리뷰 / Structured review"),19.));subtitle(ui,"필요한 영역만 평가하세요. 미평가 항목은 중립 점수로 계산하지 않습니다.");
             let mut remove=None;
             for(i,s)in d.sections.iter_mut().enumerate(){egui::CollapsingHeader::new(crate::writing::section_summary(s,&a.desk.related,&d.updated)).id_salt(i).show(ui,|ui|{
-                field(ui,"영역 / Section",&mut s.name);ui.horizontal(|ui|{let mut rated=s.score.is_some();if ui.checkbox(&mut rated,"평가함 / Rated").changed(){s.score=if rated{Some(5.)}else{None};}
-if let Some(score)=&mut s.score{ui.add(egui::Slider::new(score,0.0..=10.).text("점수 / Score"));}ui.label("가중치 / Weight");ui.add(egui::DragValue::new(&mut s.weight).range(0.0..=100.));});ui.add(egui::Slider::new(&mut s.confidence,0.0..=100.).text("판단 확신도 / Confidence"));
-                for(label,value)in[("사실 / Facts",&mut s.facts),("해석 / Interpretation",&mut s.interpretation),("예상 / Forecast",&mut s.forecast),("반대 증거 / Counter evidence",&mut s.counter),("불확실성 / Uncertainty",&mut s.uncertainty),("이전 대비 변화 / Changes",&mut s.changes),("판단 변경 조건 / Invalidation",&mut s.condition),("출처 / Sources",&mut s.sources)]{area(ui,label,value,2);}field(ui,"다음 검토일 / Next review",&mut s.next_review);if ui.button("영역 제거 / Remove section").clicked(){remove=Some(i);}
+                field(ui,one("영역 / Section"),&mut s.name);ui.horizontal(|ui|{let mut rated=s.score.is_some();if crate::theme::check(ui, &mut rated,one("평가함 / Rated")).changed(){s.score=if rated{Some(5.)}else{None};}
+if let Some(score)=&mut s.score{ui.add(egui::Slider::new(score,0.0..=10.).text(one("점수 / Score")));}ui.label(one("가중치 / Weight"));ui.add(egui::DragValue::new(&mut s.weight).range(0.0..=100.));});ui.add(egui::Slider::new(&mut s.confidence,0.0..=100.).text(one("판단 확신도 / Confidence")));
+                for(label,value)in[(one("사실 / Facts"),&mut s.facts),(one("해석 / Interpretation"),&mut s.interpretation),(one("예상 / Forecast"),&mut s.forecast),(one("반대 증거 / Counter evidence"),&mut s.counter),(one("불확실성 / Uncertainty"),&mut s.uncertainty),(one("이전 대비 변화 / Changes"),&mut s.changes),(one("판단 변경 조건 / Invalidation"),&mut s.condition),(one("출처 / Sources"),&mut s.sources)]{area(ui,label,value,2);}field(ui,one("다음 검토일 / Next review"),&mut s.next_review);if ui.button(one("영역 제거 / Remove section")).clicked(){remove=Some(i);}
             });}
             if let Some(i)=remove{d.sections.remove(i);}
-if ui.button("+ 분석 영역 / Add section").clicked(){let mut s=sections().remove(0);s.name="사용자 정의 / Custom".into();s.weight=0.;d.sections.push(s);}
+if ui.button(one("+ 분석 영역 / Add section")).clicked(){let mut s=sections().remove(0);s.name=one("사용자 정의 / Custom").into();s.weight=0.;d.sections.push(s);}
         }
         }
         if a.attachments.iter().any(|f| !f.deleted) {
             ui.separator();
-            ui.label("첨부 파일 / Attachments");
+            ui.label(one("첨부 파일 / Attachments"));
             for file in a.attachments.clone().into_iter().filter(|f| !f.deleted) {
                 ui.horizontal(|ui| {
                     ui.label(format!("{} · {:.1} KB", file.name, file.bytes as f64 / 1024.));
@@ -1310,7 +1385,7 @@ if ui.button("+ 분석 영역 / Add section").clicked(){let mut s=sections().rem
                     if deletion::button(ui,a.prefs.english,false).clicked() {
                         deletion::ask(a,Target::Stored(Stored::Attachment {document: d.id.clone(),id: file.id.clone()}), &file.name,false);
                     }
-                    if ui.button("사본 저장 / Save copy").clicked() {
+                    if ui.button(one("사본 저장 / Save copy")).clicked() {
                         if let Some(path) = rfd::FileDialog::new().set_file_name(&file.name).save_file() {
                             if let Err(error) = std::fs::copy(a.root.join("attachments").join(&file.stored_name),path) {
                                 a.error = Some(error.to_string());
@@ -1511,17 +1586,21 @@ fn decision_notes(a: &mut Atlas, ui: &mut egui::Ui, document: &mut Document, fin
                 } else {
                     area(
                         ui,
-                        "이전 투자 가설 / Earlier thesis",
+                        one("이전 투자 가설 / Earlier thesis"),
                         &mut document.thesis_at_review,
                         2,
                     );
                     area(
                         ui,
-                        "당시 기업가치 판단 / Earlier valuation view",
+                        one("당시 기업가치 판단 / Earlier valuation view"),
                         &mut document.decision_at_review,
                         2,
                     );
-                    field(ui, "당시 최종 판단 / Earlier action", &mut document.status);
+                    field(
+                        ui,
+                        one("당시 최종 판단 / Earlier action"),
+                        &mut document.status,
+                    );
                 }
             },
         );
@@ -1557,946 +1636,6 @@ fn review_quote(a: &mut Atlas, ui: &mut egui::Ui, d: &mut Document) {
     }
 }
 
-fn compare(a: &mut Atlas, ui: &mut egui::Ui) {
-    ui.heading(a.t("과거와 현재의 판단", "Then and now"));
-    if a.editor.is_none() {
-        crate::review_compare::picker_ui(a, ui);
-        return;
-    }
-    subtitle(
-        ui,
-        a.t(
-            "현재 기록의 최근 100개 수정 버전입니다.",
-            "The latest 100 saved versions of this entry.",
-        ),
-    );
-    if let Some(stock) = a
-        .editor
-        .as_ref()
-        .filter(|d| d.kind != Kind::Decision)
-        .and_then(|d| d.stock_ids.first())
-        .cloned()
-    {
-        if ui
-            .button("종목의 다른 리뷰와 비교 / Compare company reviews")
-            .clicked()
-        {
-            a.navigate(Page::Compare);
-            a.switch_comparison_company(stock);
-            return;
-        }
-    }
-    ui.horizontal(|ui| {
-        if ui.button("← 편집 / Edit").clicked() {
-            if let Some(d) = &a.editor {
-                a.prefs.page = Page::Documents(d.kind);
-            }
-        }
-        egui::ComboBox::from_id_salt("version_picker")
-            .width(380.)
-            .selected_text("비교할 과거 버전 선택 / Select an earlier version")
-            .show_ui(ui, |ui| {
-                for v in &a.versions {
-                    if ui
-                        .selectable_label(
-                            false,
-                            format!("#{} · {} · {}", v.id, v.created, v.reason),
-                        )
-                        .clicked()
-                    {
-                        a.comparison = Some(v.document.clone());
-                    }
-                }
-            });
-    });
-    ui.checkbox(&mut a.desk.differences, "변경 사항만");
-    let Some(old) = &a.comparison else {
-        ui.add_space(30.);
-        ui.label("위 목록에서 이전 버전을 선택하세요 / Select a version above");
-        return;
-    };
-    let current = a.editor.as_ref().expect("editor checked");
-    comparison_result(
-        ui,
-        old,
-        current,
-        a.prefs.dark,
-        a.desk.differences,
-        a.prefs.layout.local_colors,
-    );
-}
-pub(crate) fn comparison_result(
-    ui: &mut egui::Ui,
-    old: &Document,
-    current: &Document,
-    dark: bool,
-    only_changes: bool,
-    local_colors: bool,
-) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        let decision = current.kind == Kind::Decision && old.kind == Kind::Decision;
-        if decision {
-            if !only_changes || old.decision_process != current.decision_process {
-                decision_version_summary(ui, old, current);
-            }
-        } else if !only_changes
-            || analytics::score(&old.sections).ok() != analytics::score(&current.sections).ok()
-        {
-            crate::review_compare::score_history(ui, old, current);
-        }
-        if !decision {
-            ui.group(|ui| {
-                for (label, x, y) in [
-                    ("주가 / Price", old.price, current.price),
-                    ("적정가치 / Fair value", old.fair_value, current.fair_value),
-                    ("시가총액 / Market cap", old.market_cap, current.market_cap),
-                    ("적정 시가총액", old.fair_cap, current.fair_cap),
-                    (
-                        "기대수익률 (%) / Expected return",
-                        old.expected_return_pct,
-                        current.expected_return_pct,
-                    ),
-                    (
-                        "포트폴리오 비중 (%) / Portfolio weight",
-                        old.portfolio_weight_pct,
-                        current.portfolio_weight_pct,
-                    ),
-                    (
-                        "예상 순이익 / Profit",
-                        old.expected_profit,
-                        current.expected_profit,
-                    ),
-                    (
-                        "공시 순이익 / Reported net income",
-                        old.reported_profit,
-                        current.reported_profit,
-                    ),
-                    (
-                        "확신도 / Confidence",
-                        Some(old.confidence),
-                        Some(current.confidence),
-                    ),
-                ] {
-                    if only_changes && x == y {
-                        continue;
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(label);
-                        ui.label(
-                            x.map(|v| format!("{v:.2}"))
-                                .unwrap_or_else(|| "미입력".into()),
-                        );
-                        ui.label("→");
-                        ui.label(
-                            y.map(|v| format!("{v:.2}"))
-                                .unwrap_or_else(|| "미입력".into()),
-                        );
-                        if let (Some(x), Some(y)) = (x, y) {
-                            let up = y > x;
-                            let color = if local_colors {
-                                if up {
-                                    Color32::from_rgb(201, 115, 120)
-                                } else {
-                                    Color32::from_rgb(105, 139, 201)
-                                }
-                            } else if up {
-                                Color32::from_rgb(102, 158, 129)
-                            } else {
-                                Color32::from_rgb(184, 113, 113)
-                            };
-                            ui.colored_label(color, format!("Δ {:+.2}", y - x));
-                            if x != 0. {
-                                ui.label(format!("({:+.1}%)", (y - x) / x.abs() * 100.));
-                            }
-                        }
-                    });
-                }
-            });
-            if !only_changes || old.decision_at_review != current.decision_at_review {
-                let previous = old.decision_at_review.trim();
-                let next = current.decision_at_review.trim();
-                ui.label(format!(
-                    "투자 판단   {} → {}",
-                    if previous.is_empty() { "—" } else { previous },
-                    if next.is_empty() { "—" } else { next },
-                ));
-            }
-        }
-        ui.add_space(16.);
-        ui.columns(2, |cols| {
-            cols[0].heading("이전 / Previous");
-            cols[0].label(&old.updated);
-            cols[1].heading("현재 / Current");
-            cols[1].label(&current.updated);
-        });
-        let left = old.markdown();
-        let right = current.markdown();
-        let diff = similar::TextDiff::from_lines(&left, &right);
-        let left_lines = diff.old_slices();
-        let right_lines = diff.new_slices();
-        let mut jump = None;
-        ui.menu_button("구간 이동", |ui| {
-            for (index, operation) in diff.ops().iter().enumerate() {
-                if only_changes && operation.tag() == similar::DiffTag::Equal {
-                    continue;
-                }
-                let heading = right_lines[operation.new_range()]
-                    .iter()
-                    .chain(left_lines[operation.old_range()].iter())
-                    .find_map(|line| line.trim_end().strip_prefix("## "));
-                if let Some(heading) = heading {
-                    if ui.button(heading).clicked() {
-                        jump = Some(index);
-                        ui.close_menu();
-                    }
-                } else if operation.tag() != similar::DiffTag::Equal
-                    && ui.button(format!("변경 구간 {}", index + 1)).clicked()
-                {
-                    jump = Some(index);
-                    ui.close_menu();
-                }
-            }
-        });
-        for (index, operation) in diff.ops().iter().enumerate() {
-            if only_changes && operation.tag() == similar::DiffTag::Equal {
-                continue;
-            }
-            let before = &left_lines[operation.old_range()];
-            let after = &right_lines[operation.new_range()];
-            let modified = operation.tag() == similar::DiffTag::Replace;
-            if jump == Some(index) {
-                ui.scroll_to_cursor(Some(egui::Align::TOP));
-            }
-            for row in 0..before.len().max(after.len()) {
-                ui.columns(2, |columns| {
-                    for (side, line) in [before.get(row), after.get(row)].into_iter().enumerate() {
-                        if let Some(text) = line {
-                            let text = text.trim_end_matches(['\r', '\n']);
-                            if operation.tag() == similar::DiffTag::Equal {
-                                columns[side].label(text);
-                            } else {
-                                let marker = if modified {
-                                    "~"
-                                } else if side == 0 {
-                                    "−"
-                                } else {
-                                    "+"
-                                };
-                                let tint = match (side, dark) {
-                                    (0, true) => Color32::from_rgb(45, 34, 38),
-                                    (0, false) => Color32::from_rgb(248, 232, 232),
-                                    (_, true) => Color32::from_rgb(30, 43, 39),
-                                    (_, false) => Color32::from_rgb(229, 241, 234),
-                                };
-                                egui::Frame::new()
-                                    .fill(tint)
-                                    .inner_margin(egui::Margin::symmetric(6, 2))
-                                    .show(&mut columns[side], |ui| {
-                                        ui.label(format!("{marker} {text}"));
-                                    });
-                            }
-                        }
-                    }
-                });
-            }
-        }
-    });
-}
-
-fn decision_version_summary(ui: &mut egui::Ui, old: &Document, current: &Document) {
-    ui.columns(2, |columns| {
-        for (panel, (label, document)) in columns
-            .iter_mut()
-            .zip([("이전 버전의 총점", old), ("현재 버전의 총점", current)])
-        {
-            theme::panel(panel).inner_margin(12).show(panel, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.label(theme::headline(label, 14.));
-                if let Some((process, action)) = document
-                    .decision_process
-                    .as_ref()
-                    .and_then(|process| process.action.map(|action| (process, action)))
-                {
-                    let score = process.assessment(action).summary(action);
-                    ui.label(theme::headline(
-                        format!(
-                            "{}   {} / {}점",
-                            action.label(),
-                            score.earned,
-                            score.possible
-                        ),
-                        19.,
-                    ));
-                    ui.weak(format!("{} / {}개 평가", score.answered, score.total));
-                } else {
-                    ui.weak("점수 기록 없음");
-                }
-            });
-        }
-    });
-}
-
-pub(crate) fn valuation(a: &mut Atlas, ui: &mut egui::Ui) {
-    let stock = a.active_stock.clone();
-    let mut form = stock.as_ref().map_or_else(
-        || a.valuation.clone(),
-        |id| {
-            a.prefs
-                .layout
-                .company_valuations
-                .get(id)
-                .cloned()
-                .unwrap_or_default()
-        },
-    );
-    let before = form.clone();
-    let en = a.prefs.english;
-    let money = tool_currency(a, stock.as_deref());
-    ui.label(theme::headline(a.t("PER 가치 평가", "P/E valuation"), 28.));
-    let mut save = false;
-    let mut thesis = None;
-    egui::ScrollArea::vertical()
-        .id_salt(("valuation-tool", &stock))
-        .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.weak(a.t(
-                    "동일 통화와 목표 시점을 기준으로 계산합니다.",
-                    "Use the same currency and target date.",
-                ));
-                if ui.button(a.t("입력값 초기화", "Reset inputs")).clicked() {
-                    deletion::ask(
-                        a,
-                        Target::Valuation(stock.clone()),
-                        a.t("가치 평가 입력값", "Valuation inputs"),
-                        false,
-                    );
-                }
-            });
-            ui.add_space(8.);
-            if ui.available_width() >= 700. {
-                ui.set_max_width(ui.available_width().min(1220.));
-                ui.columns(2, |columns| {
-                    valuation_inputs(&mut columns[0], &mut form, en, &money);
-                    valuation_result(&mut columns[1], &form, en, &money);
-                });
-            } else {
-                valuation_inputs(ui, &mut form, en, &money);
-                ui.add_space(12.);
-                valuation_result(ui, &form, en, &money);
-            }
-            if let Ok(result) = form.calculate() {
-                ui.add_space(14.);
-                ui.label(theme::headline(
-                    local(en, "민감도 · 목표 주가", "Target price sensitivity"),
-                    19.,
-                ));
-                valuation_sensitivity(ui, &form, &result, en);
-                ui.weak(local(
-                    en,
-                    "계산 결과는 입력한 가정에 따른 추정치입니다.",
-                    "Results are estimates based on your inputs.",
-                ));
-                thesis = choose_model_thesis(a, ui, stock.as_deref());
-                save = ui
-                    .button(local(
-                        en,
-                        "평가 결과를 연구 노트로 저장",
-                        "Save valuation to a note",
-                    ))
-                    .clicked();
-            }
-        });
-    if form != before {
-        if let Some(id) = &stock {
-            a.prefs
-                .layout
-                .company_valuations
-                .insert(id.clone(), form.clone());
-            a.persist();
-            crate::decision_workspace::models_changed(a, id);
-        } else {
-            a.valuation = form.clone();
-            a.send(Command::Setting(
-                "valuation".into(),
-                serde_json::to_string(&form).unwrap(),
-            ));
-        }
-    }
-    if save {
-        if let Ok(value) = form.calculate() {
-            let body = format!("## 계산 결과\n- 목표 주가 {} {money}\n- 총 기대수익률 {:+.2}%\n- 연환산 수익률 {:+.2}%\n", decimal(value.target_price, 2), value.upside * 100., value.annual_return * 100.);
-            model_note(a, "PER 가치 평가", &form, body, thesis);
-        }
-    }
-}
-
-pub(crate) fn valuation_sensitivity(
-    ui: &mut egui::Ui,
-    form: &ValuationForm,
-    result: &analytics::Valuation,
-    en: bool,
-) {
-    egui::Grid::new("valuation-sensitivity")
-        .striped(true)
-        .spacing([18., 8.])
-        .show(ui, |ui| {
-            ui.strong(local(en, "순이익 가정", "Income assumption"));
-            for factor in [0.8, 1.0, 1.2] {
-                ui.strong(format!("{:.1}배", form.multiple * factor));
-            }
-            ui.end_row();
-            for earnings in [0.8, 1.0, 1.2] {
-                ui.label(format!("{:.0}%", earnings * 100.));
-                for multiple in [0.8, 1.0, 1.2] {
-                    ui.label(decimal(result.target_price * earnings * multiple, 2));
-                }
-                ui.end_row();
-            }
-        });
-}
-
-fn local(english: bool, korean: &'static str, en: &'static str) -> &'static str {
-    if english {
-        en
-    } else {
-        korean
-    }
-}
-
-fn tool_currency(a: &Atlas, id: Option<&str>) -> String {
-    a.stocks
-        .iter()
-        .find(|stock| Some(stock.id.as_str()) == id && !stock.deleted)
-        .map(|s| s.currency.trim())
-        .filter(|s| !s.is_empty())
-        // Without a linked company the currency is unknown; show bare numbers
-        // rather than a placeholder word after every amount.
-        .unwrap_or_default()
-        .to_owned()
-}
-
-fn decimal(value: f64, places: usize) -> String {
-    if !value.is_finite() {
-        return "—".into();
-    }
-    let plain = format!("{:.*}", places, value.abs());
-    let (whole, fraction) = plain.split_once('.').unwrap_or((plain.as_str(), ""));
-    let mut grouped = String::new();
-    if value < 0. {
-        grouped.push('-');
-    }
-    for (i, digit) in whole.chars().enumerate() {
-        if i > 0 && (whole.len() - i).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    if !fraction.is_empty() {
-        grouped.push('.');
-        grouped.push_str(fraction);
-    }
-    grouped
-}
-
-pub(crate) fn number(ui: &mut egui::Ui, title: &str, value: &mut f64, unit: &str, decimals: usize) {
-    ui.label(title);
-    let input = ui.add_sized(
-        [
-            if ui.available_width() >= 350. {
-                148.
-            } else {
-                94.
-            },
-            32.,
-        ],
-        egui::DragValue::new(value)
-            .speed(0.1)
-            .max_decimals(decimals)
-            .custom_formatter(move |value, _| decimal(value, decimals))
-            .custom_parser(|input| {
-                input
-                    .trim()
-                    .replace(',', "")
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|x| x.is_finite())
-            }),
-    );
-    crate::ui_audit::mark_scrolled(ui, &input, title, "spinbutton");
-    ui.weak(unit);
-    ui.end_row();
-}
-
-pub(crate) fn valuation_inputs(ui: &mut egui::Ui, f: &mut ValuationForm, en: bool, money: &str) {
-    theme::panel(ui).inner_margin(12).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.label(theme::headline(local(en, "계산 가정", "Assumptions"), 19.));
-        egui::Grid::new("valuation-inputs")
-            .num_columns(3)
-            .spacing([12., 8.])
-            .show(ui, |ui| {
-                number(
-                    ui,
-                    local(en, "예상 순이익", "Expected net income"),
-                    &mut f.profit,
-                    "",
-                    2,
-                );
-                let units = if en {
-                    [
-                        "Base currency",
-                        "KRW 100M",
-                        "KRW trillion",
-                        "USD million",
-                        "USD billion",
-                    ]
-                } else {
-                    ["기준 통화", "억원", "조원", "백만 달러", "십억 달러"]
-                };
-                ui.label(local(en, "순이익 단위", "Net income unit"));
-                egui::ComboBox::from_id_salt("profit-unit")
-                    .selected_text(units.get(f.unit).copied().unwrap_or(units[0]))
-                    .show_ui(ui, |ui| {
-                        for (i, label) in units.into_iter().enumerate() {
-                            ui.selectable_value(&mut f.unit, i, label);
-                        }
-                    });
-                ui.label("");
-                ui.end_row();
-                number(
-                    ui,
-                    local(en, "목표 PER", "Target P/E"),
-                    &mut f.multiple,
-                    local(en, "배", "×"),
-                    2,
-                );
-                number(
-                    ui,
-                    local(en, "발행주식 수", "Shares outstanding"),
-                    &mut f.shares,
-                    local(en, "주", "shares"),
-                    0,
-                );
-                number(
-                    ui,
-                    local(en, "현재 주가", "Current price"),
-                    &mut f.current,
-                    money,
-                    2,
-                );
-                number(
-                    ui,
-                    local(en, "목표 기간", "Target horizon"),
-                    &mut f.years,
-                    local(en, "년", "years"),
-                    2,
-                );
-                number(
-                    ui,
-                    local(en, "누적 주당 배당", "Cumulative dividend"),
-                    &mut f.dividend,
-                    money,
-                    2,
-                );
-                number(
-                    ui,
-                    local(en, "주식 수 희석률", "Share dilution"),
-                    &mut f.dilution,
-                    "%",
-                    2,
-                );
-            });
-    });
-}
-
-pub(crate) fn valuation_result(ui: &mut egui::Ui, f: &ValuationForm, en: bool, money: &str) {
-    theme::panel(ui).inner_margin(12).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.label(theme::headline(
-            local(en, "계산 결과", "Valuation results"),
-            19.,
-        ));
-        match f.calculate() {
-            Ok(v) => {
-                ui.weak(local(en, "추정 목표 주가", "Estimated target"));
-                ui.label(theme::headline(
-                    format!("{} {money}", decimal(v.target_price, 2)),
-                    30.,
-                ));
-                egui::Grid::new("valuation-results")
-                    .num_columns(2)
-                    .spacing([20., 8.])
-                    .show(ui, |ui| {
-                        for (label, value) in [
-                            (
-                                local(en, "총 기대수익률", "Total return"),
-                                format!("{:+.2}%", v.upside * 100.),
-                            ),
-                            (
-                                local(en, "연환산 수익률", "Annualised return"),
-                                format!("{:+.2}%", v.annual_return * 100.),
-                            ),
-                            (
-                                local(en, "안전마진", "Margin of safety"),
-                                format!("{:.2}%", v.margin * 100.),
-                            ),
-                            (
-                                local(en, "목표 시가총액", "Target market cap"),
-                                format!("{} {money}", decimal(v.market_cap, 0)),
-                            ),
-                            (
-                                local(en, "현재 가격 내재 순이익", "Implied net income"),
-                                format!("{} {money}", decimal(v.implied_profit, 0)),
-                            ),
-                        ] {
-                            ui.label(label);
-                            ui.strong(value);
-                            ui.end_row();
-                        }
-                    });
-            }
-            Err(error) => {
-                ui.colored_label(ui.visuals().warn_fg_color, error_text(&error, en));
-            }
-        }
-    });
-}
-
-pub(crate) fn error_text(error: &analytics::CalculationError, en: bool) -> String {
-    let text = error.to_string();
-    text.split_once(" / ").map_or_else(
-        || text.clone(),
-        |(ko, translated)| local_error(en, ko, translated).to_owned(),
-    )
-}
-
-fn local_error<'a>(en: bool, ko: &'a str, translated: &'a str) -> &'a str {
-    if en {
-        translated
-    } else {
-        ko
-    }
-}
-
-pub(crate) fn scenarios(a: &mut Atlas, ui: &mut egui::Ui) {
-    ui.set_max_width(ui.available_width().min(1210.));
-    let stock = a.active_stock.clone();
-    let mut form = stock.as_ref().map_or_else(
-        || a.scenario_form.clone(),
-        |id| {
-            a.prefs
-                .layout
-                .company_scenarios
-                .get(id)
-                .cloned()
-                .unwrap_or_default()
-        },
-    );
-    let before = form.clone();
-    let en = a.prefs.english;
-    let currency = tool_currency(a, stock.as_deref());
-    ui.label(theme::headline(
-        a.t("투자 시나리오", "Investment scenarios"),
-        28.,
-    ));
-    ui.weak(local(
-        en,
-        "모든 가격의 목표 시점과 통화를 맞추세요. 확률은 사용자가 입력한 가정입니다.",
-        "Use the same target date and currency. Probabilities are your assumptions.",
-    ));
-    let mut save = false;
-    let mut thesis = None;
-    let mut remove = None;
-    egui::ScrollArea::vertical()
-        .id_salt(("scenario-tool", &stock))
-        .show(ui, |ui| {
-            ui.add_space(8.);
-            ui.horizontal_wrapped(|ui| {
-                ui.vertical(|ui| {
-                    egui::Grid::new("scenario-base").show(ui, |ui| {
-                        number(
-                            ui,
-                            local(en, "현재 주가", "Current price"),
-                            &mut form.current,
-                            &currency,
-                            2,
-                        );
-                        number(
-                            ui,
-                            local(en, "목표 기간", "Target horizon"),
-                            &mut form.years,
-                            local(en, "년", "years"),
-                            2,
-                        );
-                    });
-                });
-                ui.separator();
-                let sum: f64 = form.rows.iter().map(|row| row.probability).sum();
-                ui.vertical(|ui| {
-                    ui.weak(local(en, "확률 합계", "Total probability"));
-                    let total = theme::headline(format!("{sum:.2}% / 100%"), 22.);
-                    if (sum - 100.).abs() > 0.01 {
-                        ui.label(total.color(ui.visuals().warn_fg_color));
-                    } else {
-                        ui.label(total);
-                    }
-                });
-            });
-            ui.add_space(12.);
-            let current = form.current;
-            let mut table = |ui: &mut egui::Ui| {
-                egui::Grid::new("scenario-comparison")
-                    .striped(true)
-                    .spacing([10., 9.])
-                    .show(ui, |ui| {
-                        for title in [
-                            local(en, "시나리오", "Scenario"),
-                            local(en, "확률 %", "Probability %"),
-                            local(en, "목표 주가", "Target price"),
-                            local(en, "누적 주당 배당", "Dividend"),
-                            local(en, "기간 수익률", "Total return"),
-                        ] {
-                            ui.strong(title);
-                        }
-                        ui.end_row();
-                        for (index, row) in form.rows.iter_mut().enumerate() {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut row.name)
-                                    .id_salt(("scenario-name", index))
-                                    .desired_width(116.),
-                            );
-                            for (caption, value, unit) in [
-                                (
-                                    local(en, "발생 확률", "Probability"),
-                                    &mut row.probability,
-                                    "%",
-                                ),
-                                (
-                                    local(en, "목표 주가", "Target price"),
-                                    &mut row.target,
-                                    currency.as_str(),
-                                ),
-                                (
-                                    local(en, "누적 주당 배당", "Dividend"),
-                                    &mut row.dividend,
-                                    currency.as_str(),
-                                ),
-                            ] {
-                                let input = ui.add(
-                                    egui::DragValue::new(value)
-                                        .fixed_decimals(2)
-                                        .suffix(format!(" {unit}")),
-                                );
-                                crate::ui_audit::mark_scrolled(ui, &input, caption, "spinbutton");
-                            }
-                            ui.horizontal(|ui| {
-                                let result = ((row.target + row.dividend) / current - 1.) * 100.;
-                                if current > 0. && result.is_finite() {
-                                    ui.label(format!("{result:+.1}%"));
-                                } else {
-                                    ui.weak("—");
-                                }
-                                ui.menu_button("⋯", |ui| {
-                                    if deletion::text_button(ui, en, false).clicked() {
-                                        remove = Some((index, row.name.clone()));
-                                        ui.close_menu();
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                        }
-                    });
-            };
-            if ui.available_width() < 620. {
-                egui::ScrollArea::horizontal()
-                    .id_salt("scenario-table-width")
-                    .show(ui, table);
-            } else {
-                table(ui);
-            }
-            if ui.button(local(en, "＋ 시나리오", "＋ Scenario")).clicked() {
-                form.rows.push(analytics::Scenario {
-                    name: local(en, "사용자 정의", "Custom").into(),
-                    probability: 0.,
-                    target: 0.,
-                    dividend: 0.,
-                });
-            }
-            ui.add_space(12.);
-            match form.calculate() {
-                Ok((expected, loss)) => {
-                    scenario_return_chart(ui, &form, en);
-                    theme::panel(ui).show(ui, |ui| {
-                        ui.label(theme::headline(
-                            format!(
-                                "{} {:+.2}%",
-                                local(en, "확률 가중 기대수익률", "Weighted expected return"),
-                                expected * 100.
-                            ),
-                            25.,
-                        ));
-                        ui.label(format!(
-                            "{} {:.1}%",
-                            local(en, "가정상 손실 확률", "Modelled loss probability"),
-                            loss * 100.
-                        ));
-                    });
-                    thesis = choose_model_thesis(a, ui, stock.as_deref());
-                    save = ui
-                        .button(local(
-                            en,
-                            "시나리오를 연구 노트로 저장",
-                            "Save scenarios to a note",
-                        ))
-                        .clicked();
-                }
-                Err(error) => {
-                    ui.colored_label(ui.visuals().warn_fg_color, error_text(&error, en));
-                }
-            }
-        });
-    if form != before {
-        if let Some(id) = &stock {
-            a.prefs
-                .layout
-                .company_scenarios
-                .insert(id.clone(), form.clone());
-            a.persist();
-            crate::decision_workspace::models_changed(a, id);
-        } else {
-            a.scenario_form = form.clone();
-            a.send(Command::Setting(
-                "scenario_form".into(),
-                serde_json::to_string(&form).unwrap(),
-            ));
-        }
-    }
-    if let Some((index, name)) = remove {
-        deletion::ask(a, Target::Scenario(stock.clone(), index), name, false);
-    }
-    if save {
-        if let Ok((expected, loss)) = form.calculate() {
-            let body = format!("## 가정에 따른 결과\n- 확률 가중 기대수익률 {:+.2}%\n- 손실 확률 {:.1}%\n\n## 발생 조건과 주요 위험\n", expected * 100., loss * 100.);
-            model_note(a, "투자 시나리오", &form, body, thesis);
-        }
-    }
-}
-
-pub(crate) fn scenario_return_chart(ui: &mut egui::Ui, form: &ScenarioForm, en: bool) {
-    let rows = form
-        .rows
-        .iter()
-        .map(|row| {
-            (
-                &row.name,
-                ((row.target + row.dividend) / form.current - 1.) * 100.,
-            )
-        })
-        .collect::<Vec<_>>();
-    let bound = rows
-        .iter()
-        .map(|(_, value)| value.abs())
-        .fold(1_f64, f64::max);
-    ui.label(theme::headline(
-        local(en, "시나리오별 수익률", "Return by scenario"),
-        17.,
-    ));
-    egui::Grid::new("scenario-return-bars")
-        .spacing([12., 6.])
-        .show(ui, |ui| {
-            for (name, value) in rows {
-                ui.label(egui::RichText::new(name).strong());
-                let (rect, _) = ui.allocate_exact_size(
-                    egui::vec2((ui.available_width() * 0.55).clamp(145., 480.), 15.),
-                    egui::Sense::hover(),
-                );
-                let zero = rect.center().x;
-                let end = zero + (value / bound) as f32 * rect.width() * 0.49;
-                let ink = if value < 0. {
-                    ui.visuals().warn_fg_color
-                } else {
-                    ui.visuals().hyperlink_color
-                };
-                ui.painter().rect_filled(
-                    egui::Rect::from_min_max(
-                        egui::pos2(zero.min(end), rect.top() + 2.),
-                        egui::pos2(zero.max(end), rect.bottom() - 2.),
-                    ),
-                    3.,
-                    ink,
-                );
-                ui.painter()
-                    .vline(zero, rect.y_range(), ui.visuals().window_stroke);
-                ui.monospace(format!("{value:+.1}%"));
-                ui.end_row();
-            }
-        });
-}
-
-fn choose_model_thesis(a: &Atlas, ui: &mut egui::Ui, stock: Option<&str>) -> Option<String> {
-    let stock = stock?;
-    let id = ui.make_persistent_id(("model-note-thesis", stock));
-    let mut selected = ui
-        .data(|data| data.get_temp::<String>(id))
-        .unwrap_or_default();
-    let theses: Vec<_> = a
-        .documents
-        .iter()
-        .filter(|d| d.kind == Kind::Thesis && !d.deleted)
-        .collect();
-    let label = theses
-        .iter()
-        .find(|d| d.id == selected)
-        .map_or(a.t("가설 연결 없음", "No thesis linked"), |d| {
-            d.title.as_str()
-        });
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(label)
-        .show_ui(ui, |ui| {
-            ui.selectable_value(
-                &mut selected,
-                String::new(),
-                a.t("가설 연결 없음", "No thesis linked"),
-            );
-            for thesis in &theses {
-                ui.selectable_value(&mut selected, thesis.id.clone(), &thesis.title);
-            }
-        });
-    ui.data_mut(|data| data.insert_temp(id, selected.clone()));
-    theses.iter().any(|d| d.id == selected).then_some(selected)
-}
-
-fn model_note(
-    a: &mut Atlas,
-    title: &str,
-    form: &impl Serialize,
-    mut body: String,
-    thesis: Option<String>,
-) {
-    let stock = a.active_stock.clone();
-    body.push_str(&format!(
-        "\n## 입력 가정\n\n```json\n{}\n```\n",
-        serde_json::to_string_pretty(form).unwrap_or_default()
-    ));
-    a.navigate(Page::Documents(Kind::Note));
-    a.new_document(Kind::Note);
-    if let Some(doc) = &mut a.editor {
-        doc.title = title.into();
-        doc.stock_ids.extend(stock);
-        if let Some(id) = thesis {
-            body.push_str(&format!(
-                "\n[가정과 연결된 투자 가설](atlas://record/{id})\n"
-            ));
-            doc.capture = Some(Capture {
-                thesis_id: Some(id),
-                ..Default::default()
-            });
-        }
-        doc.body = body;
-    }
-    a.flush("계산 가정 저장");
-}
-
 fn dialogs(a: &mut Atlas, ctx: &egui::Context) {
     crate::workspace::overlays(a, ctx);
     crate::stock_form::show(a, ctx);
@@ -2504,13 +1643,13 @@ fn dialogs(a: &mut Atlas, ctx: &egui::Context) {
         let mut open = true;
         let mut save = false;
         let mut delete = false;
-        egui::Window::new("질문지 편집 / Edit template")
+        egui::Window::new(one("질문지 편집 / Edit template"))
             .open(&mut open)
             .default_width(680.)
             .show(ctx, |ui| {
-                field(ui, "이름 / Name", &mut t.name);
-                area(ui, "질문 (Markdown) / Questions", &mut t.body, 20);
-                save = ui.button("저장 / Save").clicked();
+                field(ui, one("이름 / Name"), &mut t.name);
+                area(ui, one("질문 (Markdown) / Questions"), &mut t.body, 20);
+                save = ui.button(one("저장 / Save")).clicked();
                 delete = a.templates.iter().any(|item| item.id == t.id)
                     && deletion::button(ui, a.prefs.english, false).clicked();
             });
@@ -2530,7 +1669,7 @@ fn dialogs(a: &mut Atlas, ctx: &egui::Context) {
     }
     deletion::modal(a, ctx);
     if let Some(p) = a.restore_path.clone() {
-        egui::Window::new("백업 복원 확인 / Confirm restore")
+        egui::Window::new(one("백업 복원 확인 / Confirm restore"))
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.label(format!("{}\n\n현재 데이터는 복원 직전 별도 백업합니다. 선택한 백업 시점으로 작업 공간 전체를 되돌립니다.", p.display()));
@@ -2538,7 +1677,7 @@ fn dialogs(a: &mut Atlas, ctx: &egui::Context) {
                 if waiting {
                     ui.label("열린 투자 검토의 저장이 끝난 뒤 복원할 수 있습니다.");
                 }
-                if ui.add_enabled(!waiting, egui::Button::new("백업 검증 후 복원 / Verify and restore")).clicked() {
+                if ui.add_enabled(!waiting, egui::Button::new(one("백업 검증 후 복원 / Verify and restore"))).clicked() {
                     a.finish_interrupted_composition();
                     a.flush("복원 전 저장");
                     crate::library::view::flush(a, "복원 전 저장");
@@ -2546,21 +1685,30 @@ fn dialogs(a: &mut Atlas, ctx: &egui::Context) {
                     a.send(Command::Restore(p));
                     a.restore_path = None;
                 }
-                if ui.button("취소 / Cancel").clicked() {
+                if ui.button(one("취소 / Cancel")).clicked() {
                     a.restore_path = None;
                 }
             });
     }
     if let Some(error) = a.error.clone() {
-        egui::Window::new("확인이 필요합니다 / Attention")
+        egui::Window::new(one("확인이 필요합니다 / Attention"))
             .collapsible(false)
             .default_width(560.)
             .show(ctx, |ui| {
                 ui.label(error);
-                if ui.button("확인 / OK").clicked() {
+                if ui.button(one("확인 / OK")).clicked() {
                     a.error = None;
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    #[test]
+    fn a_label_shows_one_language() {
+        assert_eq!(super::one("태그 / Tags"), "태그");
+        assert_eq!(super::one("수동 저장"), "수동 저장");
     }
 }
 

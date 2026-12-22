@@ -848,7 +848,7 @@ pub(crate) fn chapter(a: &mut Atlas, ui: &mut egui::Ui) {
     });
     ui.add_space(8.);
     let search = ui.add(
-        egui::TextEdit::singleline(&mut a.broker_view.query)
+        crate::theme::field(&mut a.broker_view.query)
             .hint_text(t(
                 en,
                 "제목 · 증권사 · 종목 · 업종으로 찾기",

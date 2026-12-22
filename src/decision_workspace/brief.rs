@@ -1,5 +1,6 @@
 //! A compact view of the user's evidence, current checks and recorded judgment.
-use super::{button, local_timestamp};
+use super::button;
+use crate::domain::local_time;
 use crate::{
     decision_diagram::{issue_color, status},
     decision_engine::{
@@ -211,7 +212,7 @@ fn recorded(ui: &mut egui::Ui, case: &mut DecisionCase, snapshot: &DecisionSnaps
             "저장된 판단 · {}",
             snapshot.approval.action.label()
         ));
-        ui.weak(local_timestamp(&snapshot.approved_at));
+        ui.weak(local_time(&snapshot.approved_at));
         if !snapshot.approval.next_review.trim().is_empty() {
             ui.label(format!("재검토 {}", snapshot.approval.next_review));
         }

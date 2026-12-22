@@ -447,16 +447,16 @@ fn edit_assessment(
                 }
             });
             let mut rated = assessment.score.is_some();
-            if ui
-                .checkbox(
-                    &mut rated,
-                    if english {
-                        "Set a score"
-                    } else {
-                        "점수 입력"
-                    },
-                )
-                .changed()
+            if crate::theme::check(
+                ui,
+                &mut rated,
+                if english {
+                    "Set a score"
+                } else {
+                    "점수 입력"
+                },
+            )
+            .changed()
             {
                 assessment.score = rated.then_some(50);
             }
@@ -465,7 +465,7 @@ fn edit_assessment(
                 ui.add(egui::Slider::new(score, 0..=100));
             }
             ui.add(
-                egui::TextEdit::multiline(&mut assessment.note)
+                crate::theme::area(&mut assessment.note)
                     .desired_width(f32::INFINITY)
                     .desired_rows(2)
                     .char_limit(240)

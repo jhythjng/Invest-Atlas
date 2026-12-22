@@ -138,7 +138,7 @@ pub(crate) fn company(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) -> bool {
                     "{} · {} · {}",
                     status.label(),
                     stage.label(),
-                    updated.get(..10).unwrap_or(&updated)
+                    crate::domain::local_day(&updated)
                 ));
                 button.clicked()
             })
@@ -175,7 +175,7 @@ pub(crate) struct PolicyEditor {
 fn policy_field(ui: &mut egui::Ui, label: &str, value: &mut String) {
     ui.label(label);
     ui.add(
-        egui::TextEdit::multiline(value)
+        crate::theme::area(value)
             .desired_rows(2)
             .desired_width(ui.available_width().min(540.)),
     );
@@ -189,7 +189,7 @@ fn percent(
 ) {
     ui.horizontal_wrapped(|ui| {
         let mut enabled = value.is_some();
-        if ui.checkbox(&mut enabled, label).changed() {
+        if crate::theme::check(ui, &mut enabled, label).changed() {
             *value = enabled.then_some(0.);
         }
         if let Some(value) = value {
@@ -238,7 +238,13 @@ pub(crate) fn investment_policy(a: &mut Atlas, ui: &mut egui::Ui) {
             editor
                 .history
                 .first()
-                .map(|v| format!("현재 버전 {} · {}", v.version, v.saved))
+                .map(|v| {
+                    format!(
+                        "현재 버전 {} · {}",
+                        v.version,
+                        crate::domain::local_time(&v.saved)
+                    )
+                })
                 .unwrap_or_else(|| "저장된 원칙이 없습니다".into()),
         );
         let save = ui
@@ -246,9 +252,9 @@ pub(crate) fn investment_policy(a: &mut Atlas, ui: &mut egui::Ui) {
                 let policy = &mut editor.draft;
                 ui.horizontal_wrapped(|ui| {
                     ui.label("원칙 이름");
-                    ui.text_edit_singleline(&mut policy.name);
+                    ui.add(crate::theme::field(&mut policy.name));
                     ui.label("목표 투자 기간");
-                    ui.text_edit_singleline(&mut policy.horizon);
+                    ui.add(crate::theme::field(&mut policy.horizon));
                 });
                 percent(
                     ui,
@@ -283,7 +289,9 @@ pub(crate) fn investment_policy(a: &mut Atlas, ui: &mut egui::Ui) {
             for entry in &editor.history {
                 egui::CollapsingHeader::new(format!(
                     "v{} · {} · {}",
-                    entry.version, entry.policy.name, entry.saved
+                    entry.version,
+                    entry.policy.name,
+                    crate::domain::local_time(&entry.saved)
                 ))
                 .id_salt(entry.version)
                 .show(ui, |ui| {

@@ -161,7 +161,7 @@ pub(crate) fn suggestion_rows(
     let weak = ui.visuals().weak_text_color();
     for (suggestion, checked) in list.iter_mut() {
         ui.horizontal(|ui| {
-            ui.checkbox(checked, RichText::new(&suggestion.name).strong());
+            crate::theme::check(ui, checked, RichText::new(&suggestion.name).strong());
             page_kit::chip(ui, suggestion.reason);
         });
         ui.indent(("hub-suggestion", &suggestion.name), |ui| {
@@ -311,7 +311,7 @@ fn table_window(a: &mut Atlas, ctx: &egui::Context) {
                     ui.label("이름 나누는 열");
                     ui.horizontal(|ui| {
                         let mut split = d.label.is_some();
-                        if ui.checkbox(&mut split, "행마다 다른 지표").changed() {
+                        if crate::theme::check(ui, &mut split, "행마다 다른 지표").changed() {
                             d.label = split.then_some(0);
                             d.checked = false;
                         }
@@ -325,7 +325,7 @@ fn table_window(a: &mut Atlas, ctx: &egui::Context) {
                     ui.label("날짜");
                     ui.horizontal(|ui| {
                         let mut by_column = d.date_column.is_some();
-                        if ui.checkbox(&mut by_column, "날짜 열 사용").changed() {
+                        if crate::theme::check(ui, &mut by_column, "날짜 열 사용").changed() {
                             d.date_column = by_column.then_some(0);
                             d.checked = false;
                         }
@@ -339,7 +339,7 @@ fn table_window(a: &mut Atlas, ctx: &egui::Context) {
                                 ui.label("모든 행");
                                 if ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut d.fixed)
+                                        crate::theme::field(&mut d.fixed)
                                             .desired_width(110.)
                                             .hint_text("YYYY-MM-DD"),
                                     )
@@ -354,7 +354,7 @@ fn table_window(a: &mut Atlas, ctx: &egui::Context) {
                     ui.label("지표 이름");
                     if ui
                         .add(
-                            egui::TextEdit::singleline(&mut d.name)
+                            crate::theme::field(&mut d.name)
                                 .desired_width(260.)
                                 .hint_text("비우면 이름 열의 값만 씁니다"),
                         )
@@ -366,7 +366,7 @@ fn table_window(a: &mut Atlas, ctx: &egui::Context) {
                     ui.label("단위");
                     if ui
                         .add(
-                            egui::TextEdit::singleline(&mut d.unit)
+                            crate::theme::field(&mut d.unit)
                                 .desired_width(120.)
                                 .hint_text("예: 달러, %, 억원"),
                         )
@@ -431,7 +431,7 @@ fn table_window(a: &mut Atlas, ctx: &egui::Context) {
                     format!("한 번에 {}건까지 저장합니다. 열이나 표를 나눠 고르세요.", table::MAX_SAVE),
                 );
             }
-            let confirm = ui.checkbox(&mut d.checked, "열 · 단위 · 날짜를 확인했습니다");
+            let confirm = crate::theme::check(ui, &mut d.checked, "열 · 단위 · 날짜를 확인했습니다");
             crate::ui_audit::mark_scrolled(ui, &confirm, "열 · 단위 · 날짜를 확인했습니다", "checkbox");
             let ready = d.checked
                 && !d.saving

@@ -60,8 +60,11 @@ fn compare_screen_renders_saved_values_from_worker() {
             _ => None,
         })
         .collect();
-    assert!(labels.iter().any(|s| s.contains("Expected return")));
-    assert!(labels.contains(&"Δ +10.00"));
+    assert!(
+        labels.iter().any(|s| s.contains("기대수익률")),
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"+10%p"), "{labels:?}");
     app.on_exit(None);
 }
 

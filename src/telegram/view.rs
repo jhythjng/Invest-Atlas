@@ -348,7 +348,10 @@ pub(crate) fn poll(a: &mut Atlas, ctx: &egui::Context) {
                     .mul_add(0.7, 0.)
                     .clamp(300., 720.),
             );
-            ui.heading("이전 버전에서 저장한 텔레그램 출처");
+            ui.label(crate::theme::headline(
+                "이전 버전에서 저장한 텔레그램 출처",
+                19.,
+            ));
             ui.weak(&message.channel);
             egui::ScrollArea::vertical()
                 .max_height(420.)
@@ -732,7 +735,7 @@ fn source(ui: &mut egui::Ui, entry: &Entry, fullscreen: bool, size: f32) {
         })
         .show(ui, |ui| {
             ui.add(
-                egui::TextEdit::multiline(&mut raw)
+                crate::theme::area(&mut raw)
                     .code_editor()
                     .font(egui::FontId::monospace(size))
                     .desired_width(f32::INFINITY),
@@ -1097,7 +1100,7 @@ fn editor(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
                     ui.horizontal(|ui| {
                         draft.fixed[2] |= ui
                             .add(
-                                egui::TextEdit::singleline(&mut draft.entry.channel)
+                                crate::theme::field(&mut draft.entry.channel)
                                     .desired_width(124.)
                                     .char_limit(300),
                             )
@@ -1158,7 +1161,7 @@ fn editor(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
                     .max_height(105.)
                     .show(ui, |ui| {
                         ui.add(
-                            egui::TextEdit::multiline(custom)
+                            crate::theme::area(custom)
                                 .desired_width(f32::INFINITY)
                                 .char_limit(15_000),
                         );
@@ -1263,7 +1266,7 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String, width: f32) -> egui
     ui.vertical(|ui| {
         ui.label(label);
         ui.add(
-            egui::TextEdit::singleline(value)
+            crate::theme::field(value)
                 .desired_width(width)
                 .char_limit(300),
         )

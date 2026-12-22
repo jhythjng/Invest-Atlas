@@ -183,13 +183,46 @@ pub(crate) fn text_button(ui: &mut egui::Ui, english: bool, restore: bool) -> eg
     ui.button(egui::RichText::new(label).color(color))
 }
 
-fn icon_control(ui: &egui::Ui) -> egui::Button<'static> {
-    egui::Button::new(
-        egui::RichText::new("×")
-            .size(17.)
-            .color(ui.visuals().error_fg_color),
-    )
-    .min_size(egui::vec2(28., 24.))
+/// The × beside an item: quiet until the pointer or the keyboard is on it, so
+/// a long list is not a column of red marks.
+fn icon_control(ui: &mut egui::Ui, slot: Option<egui::Rect>) -> egui::Response {
+    let button = egui::Button::new("")
+        .frame(false)
+        .min_size(egui::vec2(28., 24.));
+    let response = match slot {
+        Some(rect) => ui.put(rect, button),
+        None => ui.add(button),
+    };
+    if ui.is_rect_visible(response.rect) {
+        let visuals = ui.visuals();
+        let danger = visuals.error_fg_color;
+        let lit = response.enabled() && (response.hovered() || response.has_focus());
+        let ink = if lit {
+            danger
+        } else {
+            visuals.weak_text_color()
+        };
+        if lit {
+            ui.painter().rect(
+                response.rect,
+                crate::theme::RADIUS_CONTROL,
+                crate::theme::tint(visuals.window_fill, danger, 0.12),
+                egui::Stroke::new(
+                    1_f32,
+                    crate::theme::tint(visuals.window_stroke.color, danger, 0.4),
+                ),
+                egui::StrokeKind::Inside,
+            );
+        }
+        ui.painter().text(
+            response.rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "×",
+            egui::FontId::proportional(17.),
+            ink,
+        );
+    }
+    response
 }
 
 fn describe_icon(response: egui::Response, label: &str) -> egui::Response {
@@ -200,7 +233,7 @@ fn describe_icon(response: egui::Response, label: &str) -> egui::Response {
 }
 
 pub(crate) fn icon(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    describe_icon(ui.add(icon_control(ui)), label)
+    describe_icon(icon_control(ui, None), label)
 }
 
 pub(crate) fn post_label(english: bool, title: Option<&str>) -> String {
@@ -220,7 +253,7 @@ pub(crate) fn post_button(ui: &mut egui::Ui, english: bool, title: Option<&str>)
 }
 
 pub(crate) fn icon_at(ui: &mut egui::Ui, rect: egui::Rect, label: &str) -> egui::Response {
-    describe_icon(ui.put(rect, icon_control(ui)), label)
+    describe_icon(icon_control(ui, Some(rect)), label)
 }
 
 fn submit(a: &mut Atlas, item: Stored, restore: bool) {
@@ -268,11 +301,14 @@ pub fn modal(a: &mut Atlas, ctx: &egui::Context) {
     };
     let modal = egui::Modal::new(egui::Id::new("confirm-record-action")).show(ctx, |ui| {
         ui.set_width(360_f32.min(ctx.screen_rect().width() - 48.));
-        ui.heading(if request.restore {
-            a.t("복구 확인", "Confirm restore")
-        } else {
-            a.t("삭제 확인", "Confirm deletion")
-        });
+        ui.label(crate::theme::headline(
+            if request.restore {
+                a.t("복구 확인", "Confirm restore")
+            } else {
+                a.t("삭제 확인", "Confirm deletion")
+            },
+            19.,
+        ));
         ui.strong(&request.title);
         ui.label(a.t(ko, en));
         ui.separator();

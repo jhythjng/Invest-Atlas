@@ -285,7 +285,7 @@ pub(super) fn controls(a: &mut Atlas, ui: &mut egui::Ui) {
                     {
                         ui.label(name);
                         ui.add(
-                            egui::TextEdit::singleline(value)
+                            crate::theme::field(value)
                                 .desired_width(118.)
                                 .hint_text(hint),
                         );

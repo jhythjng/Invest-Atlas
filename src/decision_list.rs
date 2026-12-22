@@ -110,7 +110,7 @@ fn stock_filter(a: &mut Atlas, ui: &mut egui::Ui) {
         .unwrap_or_default();
     ui.menu_button(label, |ui| {
         ui.add(
-            egui::TextEdit::singleline(&mut search)
+            crate::theme::field(&mut search)
                 .desired_width(200.)
                 .hint_text(a.t("종목명 또는 종목코드", "Company or ticker")),
         );
@@ -160,7 +160,10 @@ fn action_colors(action: Option<Action>, dark: bool) -> (egui::Color32, egui::Co
     theme::kind_colors(kind, dark)
 }
 
-pub(crate) fn row(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary) {
+pub(crate) fn row(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, first: bool) {
+    if !first {
+        crate::page_kit::rule(ui);
+    }
     let score = d.decision.as_ref();
     let action = score.and_then(|summary| summary.action);
     let title = if d.title.trim().is_empty() {
@@ -201,7 +204,7 @@ pub(crate) fn row(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary) {
     let mut open = false;
     ui.push_id(&d.id, |ui| {
         ui.horizontal(|ui| {
-            let width = (ui.available_width().min(760.) - 46.).max(55.);
+            let width = (ui.available_width() - 40.).max(55.);
             let response = ui.add_sized(
                 [width, if width >= 405. { 61. } else { 74. }],
                 egui::Button::new("").frame(false),
@@ -265,7 +268,6 @@ pub(crate) fn row(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary) {
                 }
             }
         });
-        ui.separator();
     });
     if open {
         if !a.desk.multi {

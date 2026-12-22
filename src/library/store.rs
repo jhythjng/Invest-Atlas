@@ -823,7 +823,7 @@ pub fn listing(db: &Database, f: &Filter) -> Result<Vec<Row>> {
             || !f.stock.is_empty() && !stocks.contains(&f.stock)
             || !matches_date(&date, &f.from, &f.until)
             || !matches_date(
-                created.get(..10).unwrap_or(""),
+                &crate::domain::local_day(&created),
                 &f.added_from,
                 &f.added_until,
             )

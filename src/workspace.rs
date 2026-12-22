@@ -338,20 +338,40 @@ pub(crate) fn parse_key(s: &str) -> Option<(egui::Modifiers, egui::Key)> {
 pub fn shortcut_settings(a: &mut Atlas, ui: &mut egui::Ui) {
     ui.vertical(|ui| {
         for (i, label) in ACTIONS.iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(*label);
+            if i > 0 {
+                crate::page_kit::rule(ui);
+            }
+            crate::page_kit::row(ui, |ui| {
+                let layout = egui::Layout::left_to_right(egui::Align::Center);
+                let name = (ui.available_width() * 0.5).min(340.);
+                ui.allocate_ui_with_layout(egui::vec2(name, 32.), layout, |ui| {
+                    ui.set_min_size(egui::vec2(name, 32.));
+                    ui.add(egui::Label::new(*label).truncate());
+                });
+                let waiting = a.desk.key_edit == Some(i);
                 let key = a.prefs.layout.shortcuts[i].as_str();
+                let shown = if waiting {
+                    "새 조합을 누르세요"
+                } else if key.is_empty() {
+                    "없음"
+                } else {
+                    key
+                };
                 if ui
-                    .button(if key.is_empty() { "없음" } else { key })
+                    .add(
+                        egui::Button::new(shown)
+                            .selected(waiting)
+                            .corner_radius(theme::RADIUS_CONTROL)
+                            .min_size(egui::vec2(150., 28.)),
+                    )
+                    .on_hover_text("누른 뒤 새 단축키를 입력합니다")
                     .clicked()
                 {
                     a.desk.key_edit = Some(i);
                 }
-                if a.desk.key_edit == Some(i) {
-                    ui.label("새 조합을 누르세요");
-                }
             });
         }
+        ui.add_space(6.);
         if ui.button("기본 단축키 복원").clicked() {
             a.prefs.layout.shortcuts = default_keys();
             a.persist();
@@ -361,15 +381,13 @@ pub fn shortcut_settings(a: &mut Atlas, ui: &mut egui::Ui) {
 
 pub fn navigation_settings(a: &mut Atlas, ui: &mut egui::Ui) {
     ui.collapsing("홈 섹션 및 순서", |ui| {
-        if ui
-            .checkbox(&mut a.prefs.layout.show_tracking, "최근 추적 지표")
-            .changed()
+        if crate::theme::check(ui, &mut a.prefs.layout.show_tracking, "최근 추적 지표").changed()
         {
             a.persist();
         }
         for (pos, i) in a.prefs.layout.home_order.clone().into_iter().enumerate() {
             ui.horizontal(|ui| {
-                if ui.checkbox(&mut a.prefs.cards[i], HOME[i]).changed() {
+                if crate::theme::check(ui, &mut a.prefs.cards[i], HOME[i]).changed() {
                     a.persist();
                 }
                 if pos > 0 && ui.small_button("↑").clicked() {
@@ -1532,15 +1550,17 @@ fn area_tabs(a: &Atlas, index: usize) -> Vec<(&'static str, bool, Tab)> {
 
 /// 상단 도구 막대의 영역 내 탭. 영역에 탭이 둘 이상일 때만 표시한다.
 pub(crate) fn hub_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
+    ui.add_space(8.);
+    // A page outside the areas (검색, 설정, …) is named itself.
     let Some(index) = current_group(a) else {
+        ui.label(theme::headline(a.prefs.page.label(a.prefs.english), 15.));
         return;
     };
+    ui.label(theme::headline(a.t(HUBS[index].ko, HUBS[index].en), 15.));
     let tabs = area_tabs(a, index);
     if tabs.len() < 2 {
         return;
     }
-    ui.add_space(8.);
-    ui.label(theme::headline(a.t(HUBS[index].ko, HUBS[index].en), 15.));
     ui.add_space(2.);
     let (divider, _) = ui.allocate_exact_size(egui::vec2(9., 16.), egui::Sense::hover());
     ui.painter().vline(
@@ -1910,7 +1930,7 @@ fn view_menu(a: &mut Atlas, ui: &mut egui::Ui, ctx: &egui::Context) {
             a.prefs.layout.shortcuts[9]
         );
         let mut expanded = sidebar_expanded(a, ctx);
-        if ui.checkbox(&mut expanded, sidebar).changed() {
+        if crate::theme::check(ui, &mut expanded, sidebar).changed() {
             toggle_sidebar(a, ctx);
         }
         if a.prefs.layout.sidebar_expanded.is_some()
@@ -1928,7 +1948,7 @@ fn view_menu(a: &mut Atlas, ui: &mut egui::Ui, ctx: &egui::Context) {
             }
         } else if inspector_key(a).is_some() {
             let mut visible = docked_inspector(a, ctx) || a.desk.compact_inspector;
-            if ui.checkbox(&mut visible, inspector).changed() {
+            if crate::theme::check(ui, &mut visible, inspector).changed() {
                 toggle_inspector(a, ctx);
                 ui.close_menu();
             }
@@ -1977,12 +1997,24 @@ fn view_menu(a: &mut Atlas, ui: &mut egui::Ui, ctx: &egui::Context) {
 }
 
 const HOME: [&str; 4] = ["최근 기록", "관심 종목", "투자 판단", "검토 일정"];
-pub fn docrow(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary) {
+/// The rows of a record list, a hairline between each two.
+pub fn docrow(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, first: bool) {
+    if !first {
+        crate::page_kit::rule(ui);
+    }
     ui.push_id(&d.id, |ui| {
         ui.horizontal(|ui| {
             // The row fills its column so the delete button sits at the
             // panel's edge.
             let width = (ui.available_width() - if a.desk.multi { 0. } else { 40. }).max(30.);
+            if a.desk.multi {
+                // Shows which rows are picked; the row itself is the button.
+                let mut on = a.desk.chosen.iter().any(|entry| entry.0 == d.id);
+                if ui.add(theme::Check::new(&mut on, "")).changed() {
+                    choose(a, d);
+                }
+            }
+            let width = width.min(ui.available_width());
             document_row_body(a, ui, d, width);
             if !a.desk.multi {
                 let clicked = if d.deleted {
@@ -1997,6 +2029,20 @@ pub fn docrow(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary) {
         });
     });
 }
+/// Picks or drops a record while several are being selected.
+fn choose(a: &mut Atlas, d: &Summary) {
+    if let Some(index) = a.desk.chosen.iter().position(|entry| entry.0 == d.id) {
+        a.desk.chosen.remove(index);
+    } else {
+        let title = if d.title.trim().is_empty() {
+            a.t("제목 없는 기록", "Untitled")
+        } else {
+            &d.title
+        };
+        a.desk.chosen.push((d.id.clone(), d.kind, title.to_owned()));
+    }
+}
+
 fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) {
     let title = if d.title.trim().is_empty() {
         a.t("제목 없는 기록", "Untitled")
@@ -2005,8 +2051,9 @@ fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) 
     };
     let selected = a.selected.as_ref() == Some(&d.id)
         || (a.desk.multi && a.desk.chosen.iter().any(|entry| entry.0 == d.id));
-    // The date tile carries the date; the line under the title names the
-    // kind, then tags and linked companies.
+    // The date tile carries the date; the line under the title gives the
+    // state, tags and linked companies, and the kind only in a list that
+    // holds more than one.
     let mut details = Vec::new();
     if a.prefs.page != Page::Dashboard && !d.tags.is_empty() {
         details.push(d.tags.as_str());
@@ -2035,13 +2082,6 @@ fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) 
         if res.has_focus() {
             painter.rect_stroke(rect, 8., visuals.selection.stroke, egui::StrokeKind::Inside);
         }
-    } else {
-        // Hairline under each row so a long list reads like a ledger.
-        painter.hline(
-            (rect.left() + 8.)..=(rect.right() - 8.),
-            rect.bottom() + ui.spacing().item_spacing.y / 2.,
-            Stroke::new(1_f32, visuals.window_stroke.color.gamma_multiply(0.6)),
-        );
     }
     let (tile, ink) = theme::kind_colors(d.kind, visuals.dark_mode);
     let leaf =
@@ -2101,13 +2141,6 @@ fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) 
         visuals.strong_text_color(),
     );
     let area = line_area(30.);
-    let mut job = egui::text::LayoutJob::default();
-    let format = |color| egui::TextFormat {
-        font_id: egui::FontId::proportional(12.),
-        color,
-        ..Default::default()
-    };
-    job.append(d.kind.label(a.prefs.english), 0., format(ink));
     // A thesis says where it stands and an event whether it is done, as a
     // tracker's status column does.
     let state = if d.done {
@@ -2123,13 +2156,29 @@ fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) 
             (state, color)
         })
     };
-    if let Some((state, color)) = state {
-        job.append("  ·  ", 0., format(visuals.weak_text_color()));
-        job.append(state, 0., format(color));
+    let mut parts = Vec::new();
+    // On a page of one kind its name on every row says nothing.
+    let one_kind = a.filter.kind == Some(d.kind) && a.prefs.page != Page::Dashboard;
+    if !one_kind || state.is_none() && details.is_empty() {
+        parts.push((d.kind.label(a.prefs.english), ink));
     }
-    for detail in &details {
-        job.append("  ·  ", 0., format(visuals.weak_text_color()));
-        job.append(detail, 0., format(visuals.weak_text_color()));
+    parts.extend(state);
+    parts.extend(
+        details
+            .iter()
+            .map(|detail| (*detail, visuals.weak_text_color())),
+    );
+    let mut job = egui::text::LayoutJob::default();
+    let format = |color| egui::TextFormat {
+        font_id: egui::FontId::proportional(12.),
+        color,
+        ..Default::default()
+    };
+    for (index, (text, color)) in parts.into_iter().enumerate() {
+        if index > 0 {
+            job.append("  ·  ", 0., format(visuals.weak_text_color()));
+        }
+        job.append(text, 0., format(color));
     }
     job.wrap.max_width = area.width().max(0.);
     job.wrap.max_rows = 1;
@@ -2152,11 +2201,7 @@ fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) 
         .clicked()
     {
         if a.desk.multi {
-            if let Some(i) = a.desk.chosen.iter().position(|x| x.0 == d.id) {
-                a.desk.chosen.remove(i);
-            } else {
-                a.desk.chosen.push((d.id.clone(), d.kind, title.into()));
-            }
+            choose(a, d);
         } else if !matches!(d.kind, Kind::Decision | Kind::Event) || a.prefs.page == Page::Dashboard
         {
             open_doc(a, d.id.clone(), d.kind);
@@ -2384,7 +2429,7 @@ fn home_section(a: &mut Atlas, ui: &mut egui::Ui, index: usize) {
                 );
             }
             for d in &rows {
-                docrow(a, ui, d);
+                docrow(a, ui, d, d.id == rows[0].id);
             }
         }
     });
@@ -2394,7 +2439,7 @@ pub fn capture_properties(a: &mut Atlas, ui: &mut egui::Ui, document: &mut Docum
     let Some(capture) = &mut document.capture else {
         return;
     };
-    ui.checkbox(&mut capture.classified, "분류 완료");
+    crate::theme::check(ui, &mut capture.classified, "분류 완료");
     for (label, value) in [
         ("관련 산업", &mut capture.industry),
         ("출처", &mut capture.source),
@@ -2418,7 +2463,7 @@ pub fn capture_properties(a: &mut Atlas, ui: &mut egui::Ui, document: &mut Docum
         .show_ui(ui, |ui| {
             if ui
                 .add(
-                    egui::TextEdit::singleline(&mut lookup.query)
+                    crate::theme::field(&mut lookup.query)
                         .desired_width(f32::INFINITY)
                         .hint_text("제목, 태그 또는 본문 검색"),
                 )
@@ -2484,12 +2529,43 @@ pub fn capture_properties(a: &mut Atlas, ui: &mut egui::Ui, document: &mut Docum
         });
 }
 
+/// One property of the inspector: its name in a fixed column, so the values
+/// line up below each other.
+fn property_line(ui: &mut egui::Ui, label: &str, value: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        let height = theme::FIELD_HEIGHT;
+        ui.allocate_ui_with_layout(
+            egui::vec2(72., height),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(72.);
+                ui.add(egui::Label::new(egui::RichText::new(label).small().weak()).truncate());
+            },
+        );
+        value(ui);
+    });
+}
+
+fn property_edit(ui: &mut egui::Ui, id: egui::Id, label: &str, value: &mut String) {
+    property_line(ui, label, |ui| {
+        ui.add(
+            theme::field(value)
+                .id(id.with(label))
+                .desired_width(f32::INFINITY),
+        );
+    });
+}
+
 fn property_value(ui: &mut egui::Ui, label: &str, value: &str) {
-    ui.small(label);
-    ui.label(if value.trim().is_empty() {
-        "—"
-    } else {
-        value
+    property_line(ui, label, |ui| {
+        ui.add(
+            egui::Label::new(if value.trim().is_empty() {
+                "—"
+            } else {
+                value
+            })
+            .wrap(),
+        );
     });
 }
 
@@ -2658,40 +2734,24 @@ pub fn context(a: &mut Atlas, ui: &mut egui::Ui) {
                     read_document_properties(a, ui, &d);
                 } else {
                     if let Some(editor) = &mut a.editor {
-                        ui.small("작성일");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut editor.date)
-                                .id_salt("inspector-date")
-                                .frame(false),
-                        );
-                        ui.small("태그");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut editor.tags)
-                                .id_salt("inspector-tags")
-                                .frame(false),
-                        );
+                        let id = ui.make_persistent_id("inspector-properties");
+                        property_edit(ui, id, "작성일", &mut editor.date);
+                        property_edit(ui, id, "태그", &mut editor.tags);
                         if editor.kind == Kind::Journal {
-                            ui.small("감정 상태");
-                            ui.add(
-                                egui::TextEdit::singleline(&mut editor.mood)
-                                    .id_salt("inspector-mood")
-                                    .frame(false),
-                            );
+                            property_edit(ui, id, "감정 상태", &mut editor.mood);
                         } else if editor.kind == Kind::Review {
-                            ui.small("투자 판단");
-                            ui.add(
-                                egui::TextEdit::singleline(&mut editor.decision_at_review)
-                                    .frame(false),
-                            );
+                            property_edit(ui, id, "투자 판단", &mut editor.decision_at_review);
                         }
                         if matches!(editor.kind, Kind::Review | Kind::Journal | Kind::Thesis) {
-                            ui.small("확신도");
-                            ui.add(
-                                egui::DragValue::new(&mut editor.confidence)
-                                    .range(0.0..=100.0)
-                                    .suffix("%"),
-                            );
+                            property_line(ui, "확신도", |ui| {
+                                ui.add(
+                                    egui::DragValue::new(&mut editor.confidence)
+                                        .range(0.0..=100.0)
+                                        .suffix("%"),
+                                );
+                            });
                         }
+                        ui.add_space(4.);
                         let heading = if a.prefs.english {
                             "Related companies"
                         } else {
@@ -2769,7 +2829,8 @@ pub fn context(a: &mut Atlas, ui: &mut egui::Ui) {
                     if d.kind == Kind::Review && linked.kind == Kind::Review {
                         review_context(ui, linked, &d);
                     } else {
-                        label(ui, &linked.body.chars().take(110).collect::<String>());
+                        let excerpt = crate::document_viewer::preview_line(&linked.body);
+                        label(ui, &excerpt.chars().take(110).collect::<String>());
                     }
                 }
                 if related.iter().any(|item| item.indicator.is_some()) {

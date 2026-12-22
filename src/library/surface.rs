@@ -3,7 +3,7 @@ use super::{
     sort_rows, table, views, windows, Atlas, Filter, Row, TopicKind, SHELVES,
 };
 use crate::writing::report_list;
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 pub fn show(a: &mut Atlas, ui: &mut egui::Ui) {
     if a.library.analysis_editor.is_some() {
@@ -289,7 +289,7 @@ fn refine(a: &mut Atlas, ui: &mut egui::Ui) {
             ui.separator();
             let f = &mut a.prefs.library.filter;
             ui.label("발행 기관");
-            ui.add(egui::TextEdit::singleline(&mut f.institution).hint_text("기관 이름"));
+            ui.add(crate::theme::field(&mut f.institution).hint_text("기관 이름"));
             egui::ComboBox::from_id_salt("report-published-recent")
                 .selected_text(match f.recent_days {
                     0 => "전체 발행일".into(),
@@ -306,10 +306,17 @@ fn refine(a: &mut Atlas, ui: &mut egui::Ui) {
                         ui.selectable_value(&mut f.recent_days, days, label);
                     }
                 });
-            ui.checkbox(&mut f.pending, "분석 대기 자료");
-            ui.checkbox(&mut f.favorite, "즐겨찾기한 자료");
-            ui.checkbox(&mut f.holding, "보유 종목 관련 자료");
+            crate::theme::check(ui, &mut f.pending, "분석 대기 자료");
+            crate::theme::check(ui, &mut f.favorite, "즐겨찾기한 자료");
+            crate::theme::check(ui, &mut f.holding, "보유 종목 관련 자료");
             ui.separator();
+            // The preview beside the list belongs to its rows, not its table.
+            if !matches!(a.prefs.library.mode, 0 | views::BOARD_MODE)
+                && crate::theme::check(ui, &mut a.prefs.library.show_preview, "목록 옆 미리보기")
+                    .changed()
+            {
+                a.persist();
+            }
             if ui.button("고급 필터 및 목록 설정").clicked() {
                 a.library.advanced = true;
                 ui.close_menu();
@@ -514,13 +521,6 @@ fn index(a: &mut Atlas, ui: &mut egui::Ui) {
         return;
     }
 
-    if ui.available_width() >= 1050.
-        && ui
-            .checkbox(&mut a.prefs.library.show_preview, "목록 미리보기")
-            .changed()
-    {
-        a.persist();
-    }
     if a.prefs.library.show_preview && ui.available_width() >= 1050. {
         let side = (ui.available_width() * 0.24).clamp(270., 350.);
         let list = ui.available_width() - side - 16.;
@@ -595,29 +595,21 @@ fn report_preview(a: &mut Atlas, ui: &mut egui::Ui) {
 }
 
 fn report_index_rows(a: &mut Atlas, ui: &mut egui::Ui, mode: usize) {
-    let row_height = if mode == 2 { 75. } else { 54. };
-    let title = a
-        .prefs
-        .layout
-        .reader
-        .list_title_width
-        .unwrap_or(report_list::TITLE_WIDTH)
-        .clamp(280., 760.);
-    let content_width = ui.available_width().min(119. + 110. + title + 190. + 235.);
-    a.prefs.library.list_scroll = crate::theme::workspace(ui, content_width, |ui| {
-        list_header(a, ui);
-        let output = egui::ScrollArea::vertical()
-            .id_salt("report-rows")
-            .vertical_scroll_offset(a.prefs.library.list_scroll)
-            .auto_shrink([false, false])
-            .show_rows(ui, row_height, a.library.rows.len(), |ui, range| {
-                for index in range {
-                    let report = a.library.rows[index].clone();
-                    report_row(a, ui, &report, index, mode, row_height);
-                }
-            });
-        output.state.offset.y
-    });
+    let row_height = if mode == 2 { 78. } else { 58. };
+    list_header(a, ui);
+    a.prefs.library.list_scroll = egui::ScrollArea::vertical()
+        .id_salt("report-rows")
+        .vertical_scroll_offset(a.prefs.library.list_scroll)
+        .auto_shrink([false, false])
+        .show_rows(ui, row_height, a.library.rows.len(), |ui, range| {
+            for index in range {
+                let report = a.library.rows[index].clone();
+                report_row(a, ui, &report, index, mode, row_height);
+            }
+        })
+        .state
+        .offset
+        .y;
 }
 
 fn list_header(a: &mut Atlas, ui: &mut egui::Ui) {
@@ -631,7 +623,7 @@ fn list_header(a: &mut Atlas, ui: &mut egui::Ui) {
         Rect::from_center_size(rect.left_center() + egui::vec2(16., 0.), Vec2::splat(21.));
     let mut all_checked = a.library.checked.len() == a.library.rows.len();
     if ui
-        .put(checkbox, egui::Checkbox::without_text(&mut all_checked))
+        .put(checkbox, crate::theme::Check::new(&mut all_checked, ""))
         .on_hover_text("표시된 리포트 전체 선택")
         .changed()
     {
@@ -658,6 +650,9 @@ fn report_columns(rect: Rect, title_limit: Option<f32>) -> [(f32, f32); 4] {
         column
     })
 }
+
+/// Middle of a report row's first line, from its top edge.
+const LINE: f32 = 19.;
 
 fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: usize, height: f32) {
     let (rect, _) =
@@ -704,17 +699,19 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
                 .rect_filled(marker, 1.5, visuals.hyperlink_color);
         }
     }
-    ui.painter().hline(
-        rect.x_range(),
-        rect.bottom(),
-        ui.visuals().widgets.noninteractive.bg_stroke,
-    );
+    if index > 0 {
+        ui.painter().hline(
+            rect.x_range(),
+            rect.top(),
+            Stroke::new(1_f32, ui.visuals().window_stroke.color.gamma_multiply(0.7)),
+        );
+    }
 
     let checkbox =
         Rect::from_center_size(rect.left_center() + egui::vec2(16., 0.), Vec2::splat(21.));
     let mut checked = a.library.checked.contains(&row.id);
     if ui
-        .put(checkbox, egui::Checkbox::without_text(&mut checked))
+        .put(checkbox, crate::theme::Check::new(&mut checked, ""))
         .changed()
     {
         if ui.input(|input| input.modifiers.shift) {
@@ -764,11 +761,11 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
     } else {
         title.to_owned()
     };
-    let sub_y = rect.top() + 39.;
+    let sub_y = rect.top() + 40.;
 
     let painted_title_width = paint_line(
         ui,
-        egui::pos2(left, rect.top() + 18.),
+        egui::pos2(left, rect.top() + LINE),
         title_limit,
         &title,
         15.,
@@ -801,9 +798,13 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
         (author_column, author.as_str()),
         (source_column, source.as_str()),
     ] {
+        if x == source_column.0 && value.trim().is_empty() {
+            // Without a source the status takes its line.
+            continue;
+        }
         paint_line(
             ui,
-            egui::pos2(x, rect.top() + 18.),
+            egui::pos2(x, rect.top() + LINE),
             width,
             report_list::display(value),
             13.,
@@ -813,16 +814,21 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
     if mode == 2 {
         paint_line(
             ui,
-            egui::pos2(left, rect.top() + 61.),
+            egui::pos2(left, rect.top() + 62.),
             title_limit,
             &row.get("executive_summary"),
             12.,
             weak,
         );
     }
+    let status_y = if source.trim().is_empty() {
+        rect.top() + LINE
+    } else {
+        sub_y
+    };
     status_text(
         ui,
-        egui::pos2(source_column.0, sub_y),
+        egui::pos2(source_column.0, status_y),
         source_column.1,
         status,
     );
@@ -841,7 +847,7 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
             .push_id(("report-pdf", &row.id), |ui| {
                 let pdf = ui.put(
                     Rect::from_min_size(
-                        egui::pos2(left + painted_title_width + 8., rect.top() + 6.),
+                        egui::pos2(left + painted_title_width + 8., rect.top() + LINE - 12.),
                         egui::vec2(pdf_width, 24.),
                     ),
                     egui::Button::new("PDF 열기")

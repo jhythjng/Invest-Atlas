@@ -722,7 +722,7 @@ pub fn primary_button(ui: &egui::Ui, text: &str) -> egui::Button<'static> {
 
 /// Single-line input with the shared control height and a vertically centred
 /// hint, so search boxes line up with the buttons and menus beside them.
-pub fn field(text: &mut String) -> egui::TextEdit<'_> {
+pub fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text)
         .margin(egui::vec2(10., 5.))
         .min_size(egui::vec2(0., FIELD_HEIGHT))
@@ -730,6 +730,130 @@ pub fn field(text: &mut String) -> egui::TextEdit<'_> {
 }
 
 pub const FIELD_HEIGHT: f32 = 30.;
+
+/// Multi-line input with the same inset as `field`.
+pub fn area(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::multiline(text).margin(egui::vec2(10., 7.))
+}
+
+/// `ui.checkbox` in the app's look; every checkbox goes through here.
+pub fn check(
+    ui: &mut egui::Ui,
+    on: &mut bool,
+    label: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    ui.add(Check::new(on, label))
+}
+
+/// A checkbox drawn as a square with an edge that shows on every panel, and
+/// filled with the accent when ticked. egui's own takes the buttons' fill and
+/// radius, which leaves it a faint disc on this theme.
+pub struct Check<'a> {
+    on: &'a mut bool,
+    label: egui::WidgetText,
+}
+
+impl<'a> Check<'a> {
+    /// Side of the box.
+    const BOX: f32 = 16.;
+
+    pub fn new(on: &'a mut bool, label: impl Into<egui::WidgetText>) -> Self {
+        Self {
+            on,
+            label: label.into(),
+        }
+    }
+}
+
+impl egui::Widget for Check<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let Self { on, label } = self;
+        let gap = 7.;
+        let height = ui.spacing().interact_size.y;
+        let (galley, size) = if label.is_empty() {
+            // Beside a row's text, not a line of its own: small enough for
+            // the slot a list keeps for it, or it would sit off its middle.
+            (None, egui::Vec2::splat(Self::BOX + 4.))
+        } else {
+            let room = (ui.available_width() - Self::BOX - gap).max(1.);
+            let galley = label.into_galley(ui, None, room, TextStyle::Button);
+            let size = egui::vec2(
+                Self::BOX + gap + galley.size().x,
+                galley.size().y.max(height),
+            );
+            (Some(galley), size)
+        };
+        let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+        if response.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Checkbox,
+                ui.is_enabled(),
+                *on,
+                galley.as_ref().map_or("", |galley| galley.text()),
+            )
+        });
+        if !ui.is_rect_visible(rect) {
+            return response;
+        }
+        let visuals = ui.visuals();
+        let accent = visuals.hyperlink_color;
+        let lit = response.hovered() || response.has_focus();
+        let square = egui::Rect::from_center_size(
+            egui::pos2(
+                if galley.is_some() {
+                    rect.left() + Self::BOX / 2.
+                } else {
+                    rect.center().x
+                },
+                rect.center().y,
+            ),
+            egui::Vec2::splat(Self::BOX),
+        );
+        let (fill, edge) = if *on {
+            (accent, accent)
+        } else {
+            let ink = visuals.weak_text_color();
+            let edge = if lit {
+                accent
+            } else {
+                mix(visuals.window_fill, ink, 0.62)
+            };
+            (visuals.extreme_bg_color, edge)
+        };
+        let painter = ui.painter();
+        painter.rect(
+            square,
+            4.,
+            fill,
+            Stroke::new(1_f32, edge),
+            egui::StrokeKind::Inside,
+        );
+        if response.has_focus() {
+            painter.rect_stroke(
+                square.expand(2.),
+                6.,
+                visuals.selection.stroke,
+                egui::StrokeKind::Outside,
+            );
+        }
+        if *on {
+            let at = |x: f32, y: f32| square.min + egui::vec2(x, y) * (Self::BOX / 16.);
+            painter.line(
+                vec![at(4., 8.4), at(7., 11.2), at(12., 5.2)],
+                Stroke::new(1.8_f32, ink_on(fill)),
+            );
+        }
+        if let Some(galley) = galley {
+            let at = egui::pos2(square.right() + gap, rect.center().y - galley.size().y / 2.);
+            painter.galley(at, galley, ui.style().interact(&response).text_color());
+        }
+        response
+    }
+}
 
 pub fn kind_colors(kind: Kind, dark: bool) -> (Color32, Color32) {
     let (ink, light, night, night_ink) = match kind {
@@ -782,6 +906,48 @@ mod tests {
     fn the_bundled_fonts_alone_have_no_hanja() {
         assert_eq!(draws(None, "가나다 ABC 123"), [true, true]);
         assert_eq!(draws(None, "美"), [false, false]);
+    }
+
+    /// A sign the fonts lack is drawn as an empty box.
+    #[test]
+    fn the_bundled_fonts_draw_every_sign_in_the_interface() {
+        fn files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.ends_with("ui_audit") {
+                    // Its signs go to report files, not to the screen.
+                } else if path.is_dir() {
+                    files(&path, found);
+                } else if path.extension().is_some_and(|kind| kind == "rs") {
+                    found.push(path);
+                }
+            }
+        }
+        let mut found = Vec::new();
+        files(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut found,
+        );
+        let ctx = egui::Context::default();
+        ctx.set_fonts(font_definitions(None, &Chosen::default()));
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let font = FontId::proportional(14.);
+        let mut missing = std::collections::BTreeSet::new();
+        for path in found {
+            let source = std::fs::read_to_string(&path).unwrap();
+            let code = source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"));
+            for sign in code.flat_map(str::chars) {
+                // Arrows, technical and geometric signs, symbols and dingbats.
+                if ('\u{2190}'..='\u{27bf}').contains(&sign)
+                    && !ctx.fonts(|fonts| fonts.has_glyph(&font, sign))
+                {
+                    missing.insert((sign, path.file_name().map(|name| name.to_owned())));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]

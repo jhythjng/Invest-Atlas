@@ -662,20 +662,20 @@ fn rendered_text_center(frame: &egui::FullOutput, label: &str) -> egui::Pos2 {
         .unwrap_or_else(|| panic!("Missing visible label {label}"))
 }
 
+/// The delete buttons on screen. They are the only × drawn at this size, faint
+/// until the pointer is on one, which then turns red.
 fn delete_icons(frame: &egui::FullOutput, ctx: &egui::Context) -> Vec<egui::Pos2> {
-    let color = ctx.style().visuals.error_fg_color;
+    let visuals = ctx.style().visuals.clone();
+    let colors = [visuals.error_fg_color, visuals.weak_text_color()];
     frame
         .shapes
         .iter()
         .filter_map(|shape| match &shape.shape {
             egui::Shape::Text(text)
                 if text.galley.job.text == "×"
-                    && text
-                        .galley
-                        .job
-                        .sections
-                        .iter()
-                        .any(|section| section.format.color == color)
+                    && text.galley.job.sections.iter().any(|section| {
+                        section.format.font_id.size == 17. && colors.contains(&section.format.color)
+                    })
                     && shape.clip_rect.intersects(text.visual_bounding_rect()) =>
             {
                 Some(text.visual_bounding_rect().center())

@@ -38,17 +38,17 @@ pub fn editor(ui: &mut egui::Ui, d: &mut Document) {
         ui.strong("추적 지표 업데이트");
         ui.horizontal_wrapped(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut m.name)
+                crate::theme::field(&mut m.name)
                     .hint_text("지표 이름")
                     .desired_width(150.),
             );
             ui.add(
-                egui::TextEdit::singleline(&mut m.unit)
+                crate::theme::field(&mut m.unit)
                     .hint_text("단위")
                     .desired_width(75.),
             );
             let mut measured = m.value.is_some();
-            if ui.checkbox(&mut measured, "측정값").changed() {
+            if crate::theme::check(ui, &mut measured, "측정값").changed() {
                 m.value = measured.then_some(0.);
             }
             if let Some(v) = &mut m.value {
@@ -58,15 +58,23 @@ pub fn editor(ui: &mut egui::Ui, d: &mut Document) {
     }
 }
 pub fn panel(a: &mut Atlas, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        ui.heading("사용자 추적 지표");
-        if ui.button("업데이트 작성").clicked() {
-            crate::workspace::compose(a, Kind::Note);
-            if let Some(d) = &mut a.editor {
-                d.indicator = Some(Default::default());
-            }
+    let mut write = false;
+    let title = a.t("사용자 추적 지표", "Tracked indicators");
+    crate::page_kit::list(
+        ui,
+        title,
+        None,
+        |ui| write = ui.button("업데이트 작성").clicked(),
+        |ui| indicators(a, ui),
+    );
+    if write {
+        crate::workspace::compose(a, Kind::Note);
+        if let Some(d) = &mut a.editor {
+            d.indicator = Some(Default::default());
         }
-    });
+    }
+}
+fn indicators(a: &mut Atlas, ui: &mut egui::Ui) {
     let cutoff = chrono::Local::now().date_naive() - chrono::Duration::days(a.desk.days);
     let mut groups = BTreeMap::<(&str, &str), Vec<&Sample>>::new();
     for sample in a
@@ -82,7 +90,11 @@ pub fn panel(a: &mut Atlas, ui: &mut egui::Ui) {
             .push(sample);
     }
     if groups.is_empty() {
-        ui.weak("선택한 기간에 입력한 지표가 없습니다.");
+        crate::page_kit::list_empty(
+            ui,
+            "선택한 기간에 입력한 지표가 없습니다.",
+            "업데이트 작성으로 출하량 · 가동률처럼 직접 세는 숫자를 적으면 추이가 그려집니다.",
+        );
     }
     let mut remove = None;
     for ((name, unit), items) in groups {

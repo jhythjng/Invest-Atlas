@@ -69,7 +69,7 @@ pub(super) fn show(a: &mut Atlas, ui: &mut egui::Ui, report: &str, page: i32) {
                 edit=Some(("highlight",a.library.quote.clone()));
             }
         });
-        ui.add(egui::TextEdit::multiline(&mut a.library.reader.annotations.text).desired_rows(2).hint_text("현재 페이지 메모"));
+        ui.add(crate::theme::area(&mut a.library.reader.annotations.text).desired_rows(2).hint_text("현재 페이지 메모"));
         if ui.button("쪽 메모 저장").clicked(){edit=Some(("note",a.library.reader.annotations.text.clone()));}
         egui::ScrollArea::vertical().id_salt("pdf-annotation-list").max_height(200.).show(ui,|ui|{
             for annotation in a.library.reader.annotations.records.clone(){

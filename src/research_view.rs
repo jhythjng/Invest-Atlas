@@ -206,7 +206,7 @@ fn edit_financial_cell(a: &mut Atlas, ui: &mut egui::Ui) {
             if edit.field.is_some() {
                 ui.add_enabled(
                     !edit.pending,
-                    egui::TextEdit::singleline(&mut edit.text).hint_text("미입력"),
+                    crate::theme::field(&mut edit.text).hint_text("미입력"),
                 );
             } else {
                 ui.label("주가 → 예상 순이익 → 기대수익률 (%)");
@@ -218,7 +218,7 @@ fn edit_financial_cell(a: &mut Atlas, ui: &mut egui::Ui) {
                 ui.label("빈 셀을 저장하면 기존 값이 지워집니다.");
                 ui.add_enabled(
                     !edit.pending,
-                    egui::TextEdit::multiline(&mut edit.text)
+                    crate::theme::area(&mut edit.text)
                         .desired_width(360.)
                         .desired_rows(2),
                 );
@@ -333,7 +333,7 @@ fn charts(a: &mut Atlas, ui: &mut egui::Ui) {
                 ),
                 |ui| {
                     for (visible, name) in a.desk.metrics.iter_mut().zip(METRICS) {
-                        ui.checkbox(visible, name);
+                        crate::theme::check(ui, visible, name);
                     }
                 },
             );
@@ -439,7 +439,7 @@ fn compare_financial_trends(ui: &mut egui::Ui, points: &[&Point]) {
         .unwrap_or([true; 3]);
     ui.horizontal_wrapped(|ui| {
         for ((_, title, _, _), visible) in COMPARISON_METRICS.iter().zip(&mut visibility) {
-            ui.checkbox(visible, *title);
+            crate::theme::check(ui, visible, *title);
         }
     });
     ui.data_mut(|data| data.insert_temp(id, visibility));
@@ -1165,8 +1165,8 @@ fn company_page(a: &mut Atlas, ui: &mut egui::Ui, s: &Stock, board: Option<f32>)
             }
         }
         3 => charts(a, ui),
-        10 => super::ui::valuation(a, ui),
-        11 => super::ui::scenarios(a, ui),
+        crate::calculators::VALUATION_TAB => crate::calculators::valuation(a, ui),
+        crate::calculators::SCENARIO_TAB => crate::calculators::scenarios(a, ui),
         4 => {
             egui::ScrollArea::vertical().show(ui, |ui| crate::tracking::panel(a, ui));
         }
@@ -1233,8 +1233,10 @@ fn company_header(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) -> bool {
             let width = ui.available_width();
             ui.set_width(width);
             if width >= 570. {
-                // Wide enough for the four header actions on one row.
-                let actions_width = (width * 0.45).min(360.);
+                // Last frame's width of the actions keeps their right edge on
+                // the panel's; the first frame reserves room for all four.
+                let measured = ui.id().with("company-actions-width");
+                let actions_width = ui.data(|d| d.get_temp::<f32>(measured)).unwrap_or(360.);
                 let identity_width = width - actions_width - ui.spacing().item_spacing.x;
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(
@@ -1245,19 +1247,20 @@ fn company_header(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) -> bool {
                             asset_price(a, ui, stock);
                         },
                     );
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(actions_width, 0.),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.set_width(actions_width);
-                            company_actions(a, ui, stock);
-                        },
-                    );
+                    let used = ui
+                        .horizontal(|ui| company_actions(a, ui, stock))
+                        .response
+                        .rect
+                        .width();
+                    if (used - actions_width).abs() > 0.5 {
+                        ui.data_mut(|d| d.insert_temp(measured, used));
+                        ui.ctx().request_repaint();
+                    }
                 });
             } else {
                 asset_price(a, ui, stock);
                 ui.add_space(7.);
-                company_actions(a, ui, stock);
+                ui.horizontal_wrapped(|ui| company_actions(a, ui, stock));
             }
             if !notes.is_empty() {
                 theme_notes(ui, &notes, en);
@@ -1304,7 +1307,7 @@ fn switch_company(a: &mut Atlas, ui: &mut egui::Ui, current: &Stock) {
             .data_mut(|data| data.get_temp::<String>(id))
             .unwrap_or_default();
         let input = ui.add(
-            egui::TextEdit::singleline(&mut query)
+            crate::theme::field(&mut query)
                 .hint_text(a.t("종목명 또는 코드", "Name or symbol"))
                 .desired_width(215.),
         );
@@ -1523,169 +1526,171 @@ fn asset_price(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) {
 }
 
 fn company_actions(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) {
-    ui.horizontal_wrapped(|ui| {
-        // One menu for every record kind keeps the header to a single row.
-        let label = a.t("＋ 기록 ▼", "＋ Add ▼");
-        let trigger = theme::primary_button(ui, label);
-        let menu = egui::menu::menu_custom_button(ui, trigger, |ui| {
-            ui.set_min_width(180.);
-            for kind in [
-                Kind::Review,
-                Kind::Decision,
-                Kind::Thesis,
-                Kind::Journal,
-                Kind::Note,
-                Kind::Event,
-            ] {
-                if ui.button(kind.label(a.prefs.english)).clicked() {
-                    a.new_document(kind);
-                    ui.close_menu();
-                }
+    // One menu for every record kind keeps the header to a single row.
+    let label = a.t("＋ 기록 ▼", "＋ Add ▼");
+    let trigger = theme::primary_button(ui, label);
+    let menu = egui::menu::menu_custom_button(ui, trigger, |ui| {
+        ui.set_min_width(180.);
+        for kind in [
+            Kind::Review,
+            Kind::Decision,
+            Kind::Thesis,
+            Kind::Journal,
+            Kind::Note,
+            Kind::Event,
+        ] {
+            if ui.button(kind.label(a.prefs.english)).clicked() {
+                a.new_document(kind);
+                ui.close_menu();
             }
-            if let Some(review) = a.desk.context.iter().find(|doc| doc.kind == Kind::Review) {
-                ui.separator();
-                if ui
-                    .button(a.t("최근 리뷰 복제", "Duplicate latest review"))
-                    .clicked()
-                {
-                    let mut draft = crate::writing::cloned_review(review);
-                    a.new_document(Kind::Review);
-                    draft.id = a.selected.clone().expect("new review is selected");
-                    draft.stock_ids = vec![stock.id.clone()];
-                    a.editor = Some(draft);
-                    ui.close_menu();
-                }
-            }
-        });
-        crate::ui_audit::mark(ui, &menu.response, label, "button");
-        a.quotes.refresh_button(ui, a.prefs.english);
-        let pinned = a.prefs.pinned.contains(&stock.id);
-        let label = if pinned {
-            a.t("★ 즐겨찾기", "★ Favorite")
-        } else {
-            a.t("☆ 즐겨찾기", "☆ Favorite")
-        };
-        if ui
-            .add(egui::Button::new(label).selected(pinned))
-            .on_hover_text(if pinned {
-                a.t("즐겨찾기에서 제거", "Remove from favorites")
-            } else {
-                a.t("즐겨찾기에 추가", "Add to favorites")
-            })
-            .clicked()
-        {
-            if pinned {
-                a.prefs.pinned.retain(|id| id != &stock.id);
-            } else {
-                a.prefs.pinned.push(stock.id.clone());
-            }
-            a.persist();
         }
-        ui.menu_button(a.t("종목 관리", "Manage"), |ui| {
-            use crate::stock_category::{
-                add_to_list, copy_lists, leave_list, move_lists, on_list, stays_without_list,
-            };
-            let en = a.prefs.english;
-            let current = a
-                .stocks
-                .iter()
-                .find(|s| s.id == stock.id)
-                .cloned()
-                .unwrap_or_else(|| stock.clone());
-            let ids = [stock.id.clone()];
-            if current.unlisted {
-                // Opened from the theme screen or taken off its lists: either
-                // list can take it.
-                for held in [false, true] {
-                    let label = match (held, en) {
-                        (false, false) => "관심 종목에 담기",
-                        (false, true) => "Put on the watchlist",
-                        (true, false) => "보유 종목에 담기",
-                        (true, true) => "Put on holdings",
-                    };
-                    if ui.button(label).clicked() {
-                        add_to_list(a, &ids, held);
-                        ui.close_menu();
-                    }
-                }
-            } else if on_list(&current, true) && on_list(&current, false) {
-                // On both lists: either one can let it go.
-                for held in [false, true] {
-                    let label = match (held, en) {
-                        (false, false) => "관심 종목에서 빼기",
-                        (false, true) => "Take off the watchlist",
-                        (true, false) => "보유 종목에서 빼기",
-                        (true, true) => "Take off holdings",
-                    };
-                    if ui.button(label).clicked() {
-                        leave_list(a, &ids, held);
-                        ui.close_menu();
-                    }
-                }
-            } else {
-                let held = current.holding;
-                if ui.button(crate::stock_form::move_label(en, held)).clicked() {
-                    move_lists(a, &ids, !held);
-                    ui.close_menu();
-                }
-                if ui
-                    .button(crate::stock_form::copy_label(en, !held))
-                    .clicked()
-                {
-                    copy_lists(a, &ids, !held);
-                    ui.close_menu();
-                }
-                // A listing stays saved on no list, its research kept.
-                if stays_without_list(&current) {
-                    let label = match (held, en) {
-                        (false, false) => "관심 종목에서 빼기",
-                        (false, true) => "Take off the watchlist",
-                        (true, false) => "보유 종목에서 빼기",
-                        (true, true) => "Take off holdings",
-                    };
-                    if ui.button(label).clicked() {
-                        leave_list(a, &ids, held);
-                        ui.close_menu();
-                    }
-                }
-            }
+        if let Some(review) = a.desk.context.iter().find(|doc| doc.kind == Kind::Review) {
+            ui.separator();
             if ui
-                .button(a.t("종목 정보 편집", "Edit company details"))
+                .button(a.t("최근 리뷰 복제", "Duplicate latest review"))
                 .clicked()
             {
-                crate::stock_form::edit(a, stock);
+                let mut draft = crate::writing::cloned_review(review);
+                a.new_document(Kind::Review);
+                draft.id = a.selected.clone().expect("new review is selected");
+                draft.stock_ids = vec![stock.id.clone()];
+                a.editor = Some(draft);
                 ui.close_menu();
             }
-            // Collections are made from the command palette; list them only
-            // when there is one to tick.
-            if !a.prefs.layout.folders.is_empty() {
-                ui.separator();
-                ui.strong(a.t("컬렉션", "Collections"));
-                let mut changed = false;
-                egui::ScrollArea::vertical()
-                    .max_height(220.)
-                    .show(ui, |ui| {
-                        for collection in &mut a.prefs.layout.folders {
-                            let mut included = collection.stocks.contains(&stock.id);
-                            if ui.checkbox(&mut included, &collection.name).changed() {
-                                collection.stocks.retain(|id| id != &stock.id);
-                                if included {
-                                    collection.stocks.push(stock.id.clone());
-                                }
-                                changed = true;
-                            }
-                        }
-                    });
-                if changed {
-                    a.persist();
+        }
+    });
+    crate::ui_audit::mark(ui, &menu.response, label, "button");
+    a.quotes.refresh_button(ui, a.prefs.english);
+    let pinned = a.prefs.pinned.contains(&stock.id);
+    let label = if pinned {
+        a.t("★ 즐겨찾기", "★ Favorite")
+    } else {
+        a.t("☆ 즐겨찾기", "☆ Favorite")
+    };
+    if ui
+        .add(
+            egui::Button::new(label)
+                .selected(pinned)
+                .corner_radius(crate::theme::RADIUS_CONTROL),
+        )
+        .on_hover_text(if pinned {
+            a.t("즐겨찾기에서 제거", "Remove from favorites")
+        } else {
+            a.t("즐겨찾기에 추가", "Add to favorites")
+        })
+        .clicked()
+    {
+        if pinned {
+            a.prefs.pinned.retain(|id| id != &stock.id);
+        } else {
+            a.prefs.pinned.push(stock.id.clone());
+        }
+        a.persist();
+    }
+    ui.menu_button(a.t("종목 관리", "Manage"), |ui| {
+        use crate::stock_category::{
+            add_to_list, copy_lists, leave_list, move_lists, on_list, stays_without_list,
+        };
+        let en = a.prefs.english;
+        let current = a
+            .stocks
+            .iter()
+            .find(|s| s.id == stock.id)
+            .cloned()
+            .unwrap_or_else(|| stock.clone());
+        let ids = [stock.id.clone()];
+        if current.unlisted {
+            // Opened from the theme screen or taken off its lists: either
+            // list can take it.
+            for held in [false, true] {
+                let label = match (held, en) {
+                    (false, false) => "관심 종목에 담기",
+                    (false, true) => "Put on the watchlist",
+                    (true, false) => "보유 종목에 담기",
+                    (true, true) => "Put on holdings",
+                };
+                if ui.button(label).clicked() {
+                    add_to_list(a, &ids, held);
+                    ui.close_menu();
                 }
             }
-            ui.separator();
-            if crate::deletion::button(ui, a.prefs.english, false).clicked() {
-                crate::deletion::stock(a, stock);
+        } else if on_list(&current, true) && on_list(&current, false) {
+            // On both lists: either one can let it go.
+            for held in [false, true] {
+                let label = match (held, en) {
+                    (false, false) => "관심 종목에서 빼기",
+                    (false, true) => "Take off the watchlist",
+                    (true, false) => "보유 종목에서 빼기",
+                    (true, true) => "Take off holdings",
+                };
+                if ui.button(label).clicked() {
+                    leave_list(a, &ids, held);
+                    ui.close_menu();
+                }
+            }
+        } else {
+            let held = current.holding;
+            if ui.button(crate::stock_form::move_label(en, held)).clicked() {
+                move_lists(a, &ids, !held);
                 ui.close_menu();
             }
-        });
+            if ui
+                .button(crate::stock_form::copy_label(en, !held))
+                .clicked()
+            {
+                copy_lists(a, &ids, !held);
+                ui.close_menu();
+            }
+            // A listing stays saved on no list, its research kept.
+            if stays_without_list(&current) {
+                let label = match (held, en) {
+                    (false, false) => "관심 종목에서 빼기",
+                    (false, true) => "Take off the watchlist",
+                    (true, false) => "보유 종목에서 빼기",
+                    (true, true) => "Take off holdings",
+                };
+                if ui.button(label).clicked() {
+                    leave_list(a, &ids, held);
+                    ui.close_menu();
+                }
+            }
+        }
+        if ui
+            .button(a.t("종목 정보 편집", "Edit company details"))
+            .clicked()
+        {
+            crate::stock_form::edit(a, stock);
+            ui.close_menu();
+        }
+        // Collections are made from the command palette; list them only
+        // when there is one to tick.
+        if !a.prefs.layout.folders.is_empty() {
+            ui.separator();
+            ui.strong(a.t("컬렉션", "Collections"));
+            let mut changed = false;
+            egui::ScrollArea::vertical()
+                .max_height(220.)
+                .show(ui, |ui| {
+                    for collection in &mut a.prefs.layout.folders {
+                        let mut included = collection.stocks.contains(&stock.id);
+                        if crate::theme::check(ui, &mut included, &collection.name).changed() {
+                            collection.stocks.retain(|id| id != &stock.id);
+                            if included {
+                                collection.stocks.push(stock.id.clone());
+                            }
+                            changed = true;
+                        }
+                    }
+                });
+            if changed {
+                a.persist();
+            }
+        }
+        ui.separator();
+        if crate::deletion::button(ui, a.prefs.english, false).clicked() {
+            crate::deletion::stock(a, stock);
+            ui.close_menu();
+        }
     });
 }
 
@@ -1777,7 +1782,7 @@ fn company_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
     if children.len() > 1 {
         ui.add_space(2.);
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.;
+            ui.spacing_mut().item_spacing.x = 16.;
             for &index in children {
                 if theme::tab(ui, tabs[index], tab == index).clicked() {
                     tab = index;

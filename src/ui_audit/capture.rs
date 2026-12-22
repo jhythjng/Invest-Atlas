@@ -47,6 +47,8 @@ struct Runner {
     last: Option<Snapshot>,
     stable: u8,
     staged: Vec<egui::Event>,
+    /// Where `ScrollTo` last saw its target, to tell when the page stopped.
+    reached: Option<egui::Pos2>,
     /// Events for the frames after the staged ones, one batch a frame, for
     /// actions such as a drag that need the pointer held across frames.
     queued: std::collections::VecDeque<Vec<egui::Event>>,
@@ -127,6 +129,7 @@ pub(super) fn run(job: Job, progress_dir: &Path) -> Result<Progress> {
                 last: None,
                 stable: 0,
                 staged: Vec::new(),
+                reached: None,
                 queued: Default::default(),
                 pending: None,
                 fullscreen_anchor: None,
@@ -562,9 +565,15 @@ impl Runner {
                 let Some(last) = self.last.as_ref() else {
                     return Ok(false);
                 };
-                if last.anchor(label).is_some() {
-                    return Ok(true);
+                // The wheel moves on for some frames after its last event, so the
+                // target counts as reached once it stands still.
+                if let Some(at) = last.anchor(label) {
+                    let still = self.reached == Some(at);
+                    self.reached = (!still).then_some(at);
+                    ctx.request_repaint();
+                    return Ok(still);
                 }
+                self.reached = None;
                 if let Some((center, distance)) = last.reveal(label) {
                     self.staged = vec![
                         Event::PointerMoved(center),

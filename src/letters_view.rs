@@ -165,7 +165,7 @@ fn button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 
 /// A stored time as a reader sees it: date and minute.
 fn when(stamp: &str) -> String {
-    stamp.get(..16).unwrap_or(stamp).replace('T', " ")
+    crate::domain::local_time(stamp)
 }
 
 fn save_shortcut(ui: &egui::Ui) -> bool {
@@ -1066,42 +1066,44 @@ fn bar(
             .inner_margin(egui::Margin::symmetric(14, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        search_field(
-                            s,
-                            t(en, "이 묶음에서 찾기", "Find in this collection"),
-                            220.,
-                            ui,
+                // The tallest part of the line; without it the search, laid
+                // out first, was centred in a shorter row.
+                let line = egui::vec2(ui.available_width(), 38.);
+                let layout = Layout::right_to_left(Align::Center);
+                ui.allocate_ui_with_layout(line, layout, |ui| {
+                    search_field(
+                        s,
+                        t(en, "이 묶음에서 찾기", "Find in this collection"),
+                        220.,
+                        ui,
+                    );
+                    if c.translated() {
+                        let modes = [
+                            t(en, "나란히", "Side by side"),
+                            t(en, "원문만", "Original"),
+                            t(en, "번역만", "Translation"),
+                        ];
+                        // Laid out left to right in the width it took last frame, so the
+                        // modes keep their order in this right-to-left row.
+                        let id = ui.id().with("letters-mode-width");
+                        let width = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(240.);
+                        let shown = ui.allocate_ui_with_layout(
+                            egui::vec2(width, 38.),
+                            Layout::left_to_right(Align::Center),
+                            |ui| page_kit::segmented(ui, &modes, s.mode as usize),
                         );
-                        if c.translated() {
-                            let modes = [
-                                t(en, "나란히", "Side by side"),
-                                t(en, "원문만", "Original"),
-                                t(en, "번역만", "Translation"),
-                            ];
-                            // Laid out left to right in the width it took last frame, so the
-                            // modes keep their order in this right-to-left row.
-                            let id = ui.id().with("letters-mode-width");
-                            let width = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(240.);
-                            let shown = ui.allocate_ui_with_layout(
-                                egui::vec2(width, 30.),
-                                Layout::left_to_right(Align::Center),
-                                |ui| page_kit::segmented(ui, &modes, s.mode as usize),
-                            );
-                            let used = shown.response.rect.width();
-                            if (used - width).abs() > 0.5 {
-                                ui.ctx().data_mut(|d| d.insert_temp(id, used));
-                                ui.ctx().request_repaint();
-                            }
-                            if let Some(pick) = shown.inner {
-                                s.mode = [Mode::Both, Mode::Original, Mode::Translation][pick];
-                                s.scroll_to = Some((s.top, 4));
-                            }
+                        let used = shown.response.rect.width();
+                        if (used - width).abs() > 0.5 {
+                            ui.ctx().data_mut(|d| d.insert_temp(id, used));
+                            ui.ctx().request_repaint();
                         }
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(theme::headline(&c.title, 17.)).truncate());
-                        });
+                        if let Some(pick) = shown.inner {
+                            s.mode = [Mode::Both, Mode::Original, Mode::Translation][pick];
+                            s.scroll_to = Some((s.top, 4));
+                        }
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(theme::headline(&c.title, 17.)).truncate());
                     });
                 });
             });
@@ -1708,7 +1710,7 @@ fn piece(
             ui.painter().text(
                 pen.center(),
                 egui::Align2::CENTER_CENTER,
-                "✎",
+                "✏",
                 FontId::proportional(15.),
                 if pen_response.hovered() {
                     visuals.hyperlink_color
@@ -2185,7 +2187,7 @@ fn letter_end(s: &mut State, view: &View, ui: &mut egui::Ui, acts: &mut Vec<Act>
         return;
     };
     let response = ui.add(
-        egui::TextEdit::multiline(&mut edit.text)
+        crate::theme::area(&mut edit.text)
             .hint_text(t(
                 en,
                 "이 서한을 읽고 남기고 싶은 생각, 내 투자에 옮길 점",
@@ -2379,8 +2381,8 @@ fn notes_page(a: &Atlas, s: &mut State, ui: &mut egui::Ui, after: &mut Vec<After
                                 t(en, "아직 남긴 메모가 없습니다.", "No notes yet."),
                                 t(
                                     en,
-                                    "서한 읽기에서 문단 오른쪽의 ✎를 누르거나 문단을 오른쪽 클릭해 메모·밑줄·책갈피를 남기세요.",
-                                    "In Read letters, click ✎ beside a paragraph or right-click it to leave a note, underline or bookmark.",
+                                    "서한 읽기에서 문단 오른쪽의 ✏를 누르거나 문단을 오른쪽 클릭해 메모·밑줄·책갈피를 남기세요.",
+                                    "In Read letters, click ✏ beside a paragraph or right-click it to leave a note, underline or bookmark.",
                                 ),
                             );
                         } else {
@@ -2814,7 +2816,11 @@ mod tests {
 
     #[test]
     fn times_show_the_date_and_minute() {
-        assert_eq!(when("2026-12-14T12:27:05+09:00"), "2026-12-14 12:27");
+        let here = chrono::NaiveDate::from_ymd_opt(2026, 12, 14)
+            .and_then(|day| day.and_hms_opt(12, 27, 5))
+            .and_then(|time| time.and_local_timezone(chrono::Local).earliest())
+            .unwrap();
+        assert_eq!(when(&here.to_rfc3339()), "2026-12-14 12:27");
         assert_eq!(when("짧음"), "짧음");
     }
 

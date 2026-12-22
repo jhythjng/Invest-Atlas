@@ -561,37 +561,34 @@ fn staged(a: &mut Atlas, batches: Vec<String>) {
 }
 fn inbox_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
     let mut paths = Vec::new();
-    theme::panel(ui).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.collapsing("가져오기 단축키", |ui| {
-            #[cfg(windows)]
-            {
-                if s.shortcut_input.is_empty() {
-                    s.shortcut_input = a.prefs.intelligence.shortcut.clone();
-                }
-                ui.horizontal_wrapped(|ui| {
-                    ui.text_edit_singleline(&mut s.shortcut_input);
-                    if ui.button("충돌 확인 및 등록").clicked() {
-                        let value = s.shortcut_input.trim();
-                        if value.eq_ignore_ascii_case(&a.prefs.intelligence.shortcut)
-                            && s.shortcut_status.starts_with("전역 단축키 등록됨")
-                        {
-                            return;
-                        }
-                        match s.hook.register(value) {
-                            Ok(()) => s.shortcut_status = "등록 확인 중…".into(),
-                            Err(e) => s.shortcut_status = e,
-                        }
-                    }
-                });
-                ui.weak(&s.shortcut_status);
+    ui.collapsing("가져오기 단축키", |ui| {
+        #[cfg(windows)]
+        {
+            if s.shortcut_input.is_empty() {
+                s.shortcut_input = a.prefs.intelligence.shortcut.clone();
             }
-            #[cfg(not(windows))]
-            ui.weak("앱 단축키 Ctrl+Alt+Shift+I · Windows에서 전역 단축키를 등록할 수 있습니다.");
-            ui.label(
-                "단축키는 글로벌 인텔리전스를 엽니다. 그 화면에서 Ctrl+V로 리서치를 붙여 넣으세요.",
-            );
-        });
+            ui.horizontal_wrapped(|ui| {
+                ui.add(crate::theme::field(&mut s.shortcut_input));
+                if ui.button("충돌 확인 및 등록").clicked() {
+                    let value = s.shortcut_input.trim();
+                    if value.eq_ignore_ascii_case(&a.prefs.intelligence.shortcut)
+                        && s.shortcut_status.starts_with("전역 단축키 등록됨")
+                    {
+                        return;
+                    }
+                    match s.hook.register(value) {
+                        Ok(()) => s.shortcut_status = "등록 확인 중…".into(),
+                        Err(e) => s.shortcut_status = e,
+                    }
+                }
+            });
+            ui.weak(&s.shortcut_status);
+        }
+        #[cfg(not(windows))]
+        ui.weak("앱 단축키 Ctrl+Alt+Shift+I · Windows에서 전역 단축키를 등록할 수 있습니다.");
+        ui.label(
+            "단축키는 글로벌 인텔리전스를 엽니다. 그 화면에서 Ctrl+V로 리서치를 붙여 넣으세요.",
+        );
     });
     if !s.loading {
         for file in ui.ctx().input(|i| i.raw.dropped_files.clone()) {
@@ -729,7 +726,7 @@ fn inbox_table(s: &mut State, ui: &mut egui::Ui, rows: &[Item]) {
                     .push_id(&row.id, |ui| {
                         ui.add_enabled(
                             row.status == "draft",
-                            egui::Checkbox::without_text(&mut marked),
+                            crate::theme::Check::new(&mut marked, ""),
                         )
                     })
                     .inner
@@ -765,14 +762,7 @@ fn inbox_table(s: &mut State, ui: &mut egui::Ui, rows: &[Item]) {
                 }
             });
             cell(ui, side[1], |ui| {
-                crate::writing::report_list::text(
-                    ui,
-                    if row.date.is_empty() {
-                        row.imported.get(..10).unwrap_or(&row.imported)
-                    } else {
-                        &row.date
-                    },
-                );
+                crate::writing::report_list::text(ui, &shown_day(row));
             });
             cell(ui, side[2], |ui| {
                 ui.label(format!(
@@ -872,11 +862,7 @@ fn table_ui(s: &mut State, ui: &mut egui::Ui, rows: &[Item]) {
                 {
                     s.selected = row.id.clone();
                 }
-                ui.small(if row.date.is_empty() {
-                    row.imported.get(..10).unwrap_or(&row.imported)
-                } else {
-                    &row.date
-                });
+                ui.small(shown_day(row));
                 ui.small(format!(
                     "{} / {}",
                     localized_score(row.importance),
@@ -951,11 +937,14 @@ fn detail_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail, inbox:
         s.target_id.clear();
     }
     ui.horizontal_wrapped(|ui| {
-        ui.heading(if row.title.is_empty() {
-            "검토가 필요한 원본"
-        } else {
-            &row.title
-        });
+        ui.label(theme::headline(
+            if row.title.is_empty() {
+                "검토가 필요한 원본"
+            } else {
+                row.title.as_str()
+            },
+            22.,
+        ));
         if ui.small_button("상세 닫기").clicked() {
             s.selected.clear();
         }
@@ -1004,7 +993,7 @@ fn detail_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail, inbox:
         display_empty(&d.research.occurred_at),
         display_empty(&d.research.published_at),
         display_empty(&d.research.analyzed_at),
-        row.imported.get(..10).unwrap_or(&row.imported)
+        crate::domain::local_day(&row.imported)
     ));
     if !row.error.is_empty() {
         ui.colored_label(ui.visuals().error_fg_color, &row.error);
@@ -1069,14 +1058,14 @@ fn detail_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail, inbox:
             ui.collapsing("분류·메타데이터·본문 편집", |ui| {
                 ui.label("JSON 메타데이터");
                 ui.add(
-                    egui::TextEdit::multiline(&mut s.raw_edit)
+                    crate::theme::area(&mut s.raw_edit)
                         .code_editor()
                         .desired_rows(9)
                         .desired_width(f32::INFINITY),
                 );
                 ui.label("Markdown 본문");
                 ui.add(
-                    egui::TextEdit::multiline(&mut s.raw_body)
+                    crate::theme::area(&mut s.raw_body)
                         .desired_rows(6)
                         .desired_width(f32::INFINITY),
                 );
@@ -1158,9 +1147,9 @@ fn detail_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail, inbox:
         ui.collapsing("읽기 상태와 사용자 평가", |ui| {
             if let Some(r) = &mut s.review {
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut r.unread, "읽지 않음");
-                    ui.checkbox(&mut r.flagged, "추가 검증");
-                    ui.checkbox(&mut r.bookmarked, "북마크");
+                    crate::theme::check(ui, &mut r.unread, "읽지 않음");
+                    crate::theme::check(ui, &mut r.flagged, "추가 검증");
+                    crate::theme::check(ui, &mut r.bookmarked, "북마크");
                     score(ui, "중요도", &mut r.importance);
                     score(ui, "신뢰도", &mut r.confidence);
                     score(ui, "포트폴리오 관련성", &mut r.relevance);
@@ -1169,7 +1158,7 @@ fn detail_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail, inbox:
                     ui.small(&d.research.importance_reason);
                 }
                 ui.add(
-                    egui::TextEdit::multiline(&mut r.note)
+                    crate::theme::area(&mut r.note)
                         .desired_rows(3)
                         .hint_text("사용자 메모"),
                 );
@@ -1275,7 +1264,7 @@ fn link_ui(a: &Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail) {
             &mut s.thesis_choice,
             THESIS_STATES,
         );
-        ui.add(egui::TextEdit::singleline(&mut s.thesis_note).hint_text("판단 근거"));
+        ui.add(crate::theme::field(&mut s.thesis_note).hint_text("판단 근거"));
         if ui
             .add_enabled(
                 !s.loading && !s.thesis_id.is_empty() && !s.thesis_choice.is_empty(),
@@ -1307,8 +1296,8 @@ fn link_ui(a: &Atlas, s: &mut State, ui: &mut egui::Ui, d: &Detail) {
                     }
                 }
             });
-        ui.add(egui::TextEdit::singleline(&mut s.outcome).hint_text("성과 관찰"));
-        ui.add(egui::TextEdit::singleline(&mut s.quality).hint_text("의사결정 품질"));
+        ui.add(crate::theme::field(&mut s.outcome).hint_text("성과 관찰"));
+        ui.add(crate::theme::field(&mut s.quality).hint_text("의사결정 품질"));
         if ui
             .add_enabled(
                 !s.loading && !s.target_id.is_empty(),
@@ -1347,10 +1336,20 @@ fn combo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, options: 
 }
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String, width: f32) {
     ui.add(
-        egui::TextEdit::singleline(value)
+        crate::theme::field(value)
             .desired_width(width)
             .hint_text(label),
     );
+}
+
+/// The day a list shows for a research item: its own date, or the day it
+/// came in.
+fn shown_day(row: &store::Item) -> String {
+    if row.date.is_empty() {
+        crate::domain::local_day(&row.imported)
+    } else {
+        row.date.clone()
+    }
 }
 
 fn dashboard_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
@@ -1385,8 +1384,8 @@ fn dashboard_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
         let len = prefs.widgets.len();
         for (i, w) in prefs.widgets.iter_mut().enumerate() {
             ui.horizontal_wrapped(|ui| {
-                persist |= ui.checkbox(&mut w.enabled, &w.name).changed();
-                persist |= ui.checkbox(&mut w.wide, "전체 너비").changed();
+                persist |= crate::theme::check(ui, &mut w.enabled, &w.name).changed();
+                persist |= crate::theme::check(ui, &mut w.wide, "전체 너비").changed();
                 if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
                     swap = Some((i, i - 1));
                 }
@@ -1416,6 +1415,15 @@ fn dashboard_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
         ui.weak("브리핑을 불러오는 중입니다.");
         return;
     };
+    let (widgets, empty) = filled(d, widgets);
+    if widgets.is_empty() {
+        page_kit::list_empty(
+            ui,
+            "이 기간에 모인 자료가 없습니다.",
+            "리서치를 승인해 저장하면 주제별로 나뉘어 여기에 모입니다. 표시 기간을 늘려도 됩니다.",
+        );
+        return;
+    }
     let mut selected = None;
     let mut remaining = widgets.as_slice();
     while let Some((first, rest)) = remaining.split_first() {
@@ -1430,48 +1438,80 @@ fn dashboard_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
             remaining = rest;
         }
     }
+    if !empty.is_empty() {
+        ui.add_space(4.);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(format!("이 기간에 자료 없음 · {}", empty.join(" · ")))
+                    .small()
+                    .weak(),
+            )
+            .wrap(),
+        );
+    }
     if let Some(id) = selected {
         s.selected = id;
     }
 }
-fn widget(ui: &mut egui::Ui, d: &store::Dashboard, w: &Widget, selected: &mut Option<String>) {
-    ui.group(|ui| {
-        ui.set_min_width((ui.available_width() - 8.).max(0.));
-        ui.strong(&w.name);
+/// The widgets with something in them, in the reader's order, and the names
+/// of the ones without. An empty card for each said nothing fourteen times.
+fn filled(d: &store::Dashboard, widgets: Vec<Widget>) -> (Vec<Widget>, Vec<String>) {
+    let (full, empty): (Vec<_>, Vec<_>) = widgets.into_iter().partition(|w| {
         if w.name == "산업별 정보 분포" {
-            let max = d.industries.first().map_or(1, |x| x.1).max(1);
-            for (name, count) in &d.industries {
-                ui.add(
-                    egui::ProgressBar::new(*count as f32 / max as f32)
-                        .desired_width(ui.available_width())
-                        .text(format!("{name} · {count}건")),
-                );
-            }
-            if d.industries.is_empty() {
-                ui.weak("분류된 리포트가 없습니다.");
-            }
-        } else if let Some((_, items)) = d.sections.iter().find(|(name, _)| name == &w.name) {
-            for item in items {
-                if ui.link(&item.title).clicked() {
-                    *selected = Some(item.id.clone());
-                }
-                if !item.date.is_empty() {
-                    ui.small(&item.date);
-                }
-            }
-            if items.is_empty() {
-                ui.weak("해당 자료가 없습니다.");
-            }
+            !d.industries.is_empty()
+        } else {
+            d.sections
+                .iter()
+                .any(|(name, items)| name == &w.name && !items.is_empty())
         }
     });
+    (full, empty.into_iter().map(|w| w.name).collect())
+}
+
+fn widget(ui: &mut egui::Ui, d: &store::Dashboard, w: &Widget, selected: &mut Option<String>) {
+    theme::panel(ui)
+        .inner_margin(egui::Margin::symmetric(16, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(theme::headline(&w.name, 15.));
+            ui.add_space(2.);
+            if w.name == "산업별 정보 분포" {
+                let max = d.industries.first().map_or(1, |x| x.1).max(1);
+                for (name, count) in &d.industries {
+                    ui.add(
+                        egui::ProgressBar::new(*count as f32 / max as f32)
+                            .desired_width(ui.available_width())
+                            .text(format!("{name} · {count}건")),
+                    );
+                }
+            } else if let Some((_, items)) = d.sections.iter().find(|(name, _)| name == &w.name) {
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        page_kit::rule(ui);
+                    }
+                    ui.horizontal(|ui| {
+                        if !item.date.is_empty() {
+                            ui.weak(&item.date);
+                        }
+                        if ui
+                            .add(egui::Link::new(&item.title))
+                            .on_hover_text(&item.title)
+                            .clicked()
+                        {
+                            *selected = Some(item.id.clone());
+                        }
+                    });
+                }
+            }
+        });
 }
 fn search_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
     let old = s.filter.clone();
     ui.horizontal_wrapped(|ui| {
         field(ui, "리포트·기업·산업·가설 검색", &mut s.filter.query, 280.);
-        ui.checkbox(&mut s.filter.unread, "미열람");
-        ui.checkbox(&mut s.filter.flagged, "추가 검증");
-        ui.checkbox(&mut s.filter.bookmarked, "북마크");
+        crate::theme::check(ui, &mut s.filter.unread, "미열람");
+        crate::theme::check(ui, &mut s.filter.flagged, "추가 검증");
+        crate::theme::check(ui, &mut s.filter.bookmarked, "북마크");
     });
     ui.collapsing("필터와 저장된 검색", |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -1669,7 +1709,7 @@ fn companies_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
             });
             ui.horizontal_wrapped(|ui| {
                 let mut core = s.company.tier == Some(3);
-                if ui.checkbox(&mut core, "Tier 3 글로벌 핵심").changed() {
+                if crate::theme::check(ui, &mut core, "Tier 3 글로벌 핵심").changed() {
                     s.company.tier = core.then_some(3);
                 }
                 if ui
@@ -1755,7 +1795,7 @@ fn companies_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
         return;
     };
     ui.separator();
-    ui.heading(&c.identity.name);
+    ui.label(crate::theme::headline(&c.identity.name, 22.));
     if !c.identity.legal_id.is_empty() {
         ui.label(format!("법인 식별자 · {}", c.identity.legal_id));
     }
@@ -1805,7 +1845,7 @@ fn companies_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
     if !c.id.is_empty() {
         ui.collapsing("연결 산업 편집", |ui| {
             ui.add(
-                egui::TextEdit::multiline(&mut s.company_paths)
+                crate::theme::area(&mut s.company_paths)
                     .desired_rows(3)
                     .hint_text("한 줄에 산업 경로 한 개"),
             );
@@ -1868,7 +1908,7 @@ fn companies_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
         ui.collapsing("발굴 정보 편집", |ui| {
             ui.small(format!("발굴 기준 · {}", DISCOVERY_REASONS.join(" / ")));
             ui.add(
-                egui::TextEdit::multiline(&mut s.discovery_json)
+                crate::theme::area(&mut s.discovery_json)
                     .code_editor()
                     .desired_rows(7)
                     .desired_width(f32::INFINITY),
@@ -1904,12 +1944,79 @@ fn company_selection(c: &store::Monitored) -> String {
 }
 
 fn evidence_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
-    ui.heading("실적·핵심 지표 전망");
+    let mut open = None;
+    let count = page_kit::count(s.data.estimates.len(), false, false);
+    page_kit::list(
+        ui,
+        "실적·핵심 지표 전망",
+        Some(&count),
+        |_| {},
+        |ui| {
+            estimates(a, s, ui, &mut open);
+        },
+    );
+    ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
+    let count = page_kit::count(s.data.timeline.len(), false, false);
+    page_kit::list(
+        ui,
+        "가설 변화 타임라인",
+        Some(&count),
+        |_| {},
+        |ui| thesis_changes(s, ui),
+    );
+    ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
+    let count = page_kit::count(s.data.relations.len(), false, false);
+    page_kit::list(
+        ui,
+        "기업 관계와 공급망",
+        Some(&count),
+        |_| {},
+        |ui| {
+            if s.data.relations.is_empty() {
+                page_kit::list_empty(
+                    ui,
+                    "저장된 관계가 없습니다.",
+                    "리서치에 공급·고객·경쟁 관계가 적혀 있으면 승인할 때 함께 저장됩니다.",
+                );
+            }
+            for (index, (from, kind, to, note, report)) in s.data.relations.iter().enumerate() {
+                if index > 0 {
+                    page_kit::rule(ui);
+                }
+                page_kit::row(ui, |ui| {
+                    if ui.link(format!("{from} → {kind} → {to}")).clicked() {
+                        open = Some(report.clone());
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(note).weak()).truncate());
+                });
+            }
+        },
+    );
+    if let Some(id) = open {
+        crate::knowledge_links::queue_open(
+            ui.ctx(),
+            crate::knowledge_links::Target::Intelligence(id),
+        );
+    }
+}
+
+fn estimates(a: &Atlas, s: &mut State, ui: &mut egui::Ui, open: &mut Option<String>) {
     ui.horizontal_wrapped(|ui| {
         field(ui, "기업·산업·지표 검색", &mut s.evidence_query, 240.);
         ui.weak("동일 기업·산업, 기간, 단위, 통화, 회계 기준 및 추정 주체 안에서 비교합니다.");
     });
-    let mut open = None;
+    if s.data.estimates.is_empty() {
+        let (title, note) = if s.evidence_query.trim().is_empty() {
+            (
+                "아직 저장된 지표가 없습니다.",
+                "수치가 담긴 리서치를 승인하면 실적 추정과 핵심 지표가 여기에 쌓입니다.",
+            )
+        } else {
+            ("찾는 지표가 없습니다.", "다른 검색어로 찾아보세요.")
+        };
+        page_kit::list_empty(ui, title, note);
+        return;
+    }
     if let Some(latest) = s.data.estimates.iter().find(|e| e.verified) {
         let matches = |e: &&store::Observation| {
             e.verified
@@ -1965,6 +2072,7 @@ fn evidence_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             egui::Grid::new("intel-estimates")
                 .striped(true)
+                .spacing([18., 8.])
                 .show(ui, |ui| {
                     for label in [
                         "기업·산업",
@@ -1990,7 +2098,7 @@ fn evidence_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
                             ))
                             .clicked()
                         {
-                            open = Some(e.item.clone());
+                            *open = Some(e.item.clone());
                         }
                         ui.label(e.change.map_or("—".into(), |x| format!("{x:+.1}%")));
                         ui.label(if e.conflict {
@@ -2004,13 +2112,22 @@ fn evidence_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
                     }
                 });
         });
-    if s.data.estimates.is_empty() {
-        ui.weak("아직 저장된 지표가 없습니다.");
+}
+
+fn thesis_changes(s: &mut State, ui: &mut egui::Ui) {
+    if s.data.timeline.is_empty() {
+        page_kit::list_empty(
+            ui,
+            "아직 가설 변화가 없습니다.",
+            "리서치를 검토하며 가설 강화 · 약화 · 반박을 고르면 날짜순으로 쌓입니다.",
+        );
+        return;
     }
-    ui.separator();
-    ui.heading("가설 변화 타임라인");
     let mut balance = BTreeMap::new();
-    for (title, date, ai, user, reason, id) in s.data.timeline.iter().rev() {
+    for (index, (title, date, ai, user, reason, id)) in s.data.timeline.iter().rev().enumerate() {
+        if index > 0 {
+            page_kit::rule(ui);
+        }
         if let Some((date, _)) = date_point(date, 0.) {
             let value = match user.as_str() {
                 "가설 강화" => 1.,
@@ -2020,7 +2137,7 @@ fn evidence_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
             *balance.entry(date).or_insert(0.) += value;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.small(date);
+            ui.weak(date);
             if ui.link(title).clicked() {
                 s.selected = id.clone();
             }
@@ -2046,22 +2163,6 @@ fn evidence_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
                     .collect::<Vec<_>>();
                 crate::research_view::plot(ui, &points, "intelligence-thesis");
             },
-        );
-    }
-    ui.separator();
-    ui.heading("기업 관계와 공급망");
-    if s.data.relations.is_empty() {
-        ui.weak("확인할 관계가 없습니다.");
-    }
-    for (a, kind, b, note, report) in &s.data.relations {
-        if ui.link(format!("{a} → {kind} → {b}　{note}")).clicked() {
-            open = Some(report.clone());
-        }
-    }
-    if let Some(id) = open {
-        crate::knowledge_links::queue_open(
-            ui.ctx(),
-            crate::knowledge_links::Target::Intelligence(id),
         );
     }
 }
@@ -2107,12 +2208,12 @@ fn prompts_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
             "중복 제외 대상",
             "사용자 지정 조건",
         ]) {
-            ui.checkbox(value, name);
+            crate::theme::check(ui, value, name);
         }
     });
     if s.inputs[9] {
         ui.add(
-            egui::TextEdit::multiline(&mut s.custom_prompt)
+            crate::theme::area(&mut s.custom_prompt)
                 .desired_rows(3)
                 .hint_text("외부 AI에 보여 줄 조사 조건만 입력"),
         );
@@ -2124,11 +2225,11 @@ fn prompts_ui(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui) {
             "보유·관심 종목 목록이 바뀌었습니다. 사용 중인 예약 작업의 프롬프트를 확인하세요.",
         );
     }
-    ui.checkbox(&mut s.show_prompt, "전송 내용 미리보기");
+    crate::theme::check(ui, &mut s.show_prompt, "전송 내용 미리보기");
     if s.show_prompt {
         let prompt = build_prompt(s);
         ui.add(
-            egui::TextEdit::multiline(&mut prompt.as_str())
+            crate::theme::area(&mut prompt.as_str())
                 .desired_rows(18)
                 .desired_width(f32::INFINITY),
         );
@@ -2273,6 +2374,23 @@ mod tests {
 
     fn bar(a: &mut Atlas, ui: &mut egui::Ui) {
         ui.horizontal(|ui| crate::workspace::hub_tabs(a, ui));
+    }
+
+    #[test]
+    fn briefing_cards_leave_out_empty_subjects() {
+        let mut board = super::store::Dashboard::default();
+        board.industries.push(("반도체".into(), 2));
+        board.sections.push(("위험 요인".into(), Vec::new()));
+        let widgets = ["위험 요인", "산업별 정보 분포", "매크로 변화"]
+            .map(|name| super::Widget {
+                name: name.into(),
+                ..Default::default()
+            })
+            .to_vec();
+        let (full, empty) = super::filled(&board, widgets);
+        assert_eq!(full.len(), 1);
+        assert_eq!(full[0].name, "산업별 정보 분포");
+        assert_eq!(empty, ["위험 요인", "매크로 변화"]);
     }
 
     #[test]

@@ -224,7 +224,7 @@ pub(crate) fn field<'s>(
             .is_some_and(|picked| picked == *text);
     let enter = !dismiss && !settled && !text.trim().is_empty() && take_enter(ui, id, ime_preedit);
     let input = ui.add(
-        egui::TextEdit::singleline(text)
+        crate::theme::field(text)
             .id(id)
             .hint_text(hint)
             .desired_width(ui.available_width()),
@@ -315,7 +315,8 @@ pub(crate) fn field<'s>(
                             egui::Button::new(&label)
                                 .frame(false)
                                 .truncate()
-                                .selected(index == row),
+                                .selected(index == row)
+                                .corner_radius(crate::theme::RADIUS_CONTROL),
                         );
                         if index == row && (up || down) {
                             response.scroll_to_me(Some(egui::Align::Center));
@@ -528,7 +529,7 @@ mod tests {
             |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     taken = take_enter(ui, id, ime_preedit);
-                    ui.add(egui::TextEdit::singleline(text).id(id));
+                    ui.add(crate::theme::field(text).id(id));
                 });
             },
         );

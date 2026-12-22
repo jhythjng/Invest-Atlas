@@ -140,7 +140,7 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) {
             ui.add_space(2.);
             let rows = st.text.lines().count().clamp(2, 8);
             let response = ui.add(
-                egui::TextEdit::multiline(&mut st.text)
+                crate::theme::area(&mut st.text)
                     .id(egui::Id::new(("stock-comment", &stock.id)))
                     .desired_width(f32::INFINITY)
                     .desired_rows(rows)

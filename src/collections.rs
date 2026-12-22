@@ -493,13 +493,13 @@ fn edit_window(a: &mut Atlas, ctx: &egui::Context) {
     .show(ctx, |ui| {
         ui.label("컬렉션 이름");
         ui.add(
-            egui::TextEdit::singleline(&mut edit.name)
+            crate::theme::field(&mut edit.name)
                 .char_limit(100)
                 .desired_width(f32::INFINITY),
         );
         ui.label("연구 목적");
         ui.add(
-            egui::TextEdit::multiline(&mut edit.purpose)
+            crate::theme::area(&mut edit.purpose)
                 .char_limit(2000)
                 .desired_rows(3)
                 .desired_width(f32::INFINITY),
@@ -566,7 +566,7 @@ fn add_window(a: &mut Atlas, ctx: &egui::Context) {
                 }
             });
             let query = ui.add(
-                egui::TextEdit::singleline(&mut a.desk.collections.search)
+                crate::theme::field(&mut a.desk.collections.search)
                     .hint_text("제목, 종목코드, 증권사 또는 태그")
                     .desired_width(280.),
             );
@@ -600,7 +600,7 @@ fn add_window(a: &mut Atlas, ctx: &egui::Context) {
                             } else {
                                 &item.title
                             };
-                            ui.checkbox(&mut checked, title)
+                            crate::theme::check(ui, &mut checked, title)
                                 .on_hover_text(&item.property);
                         });
                         if previous != checked {

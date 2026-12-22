@@ -350,7 +350,7 @@ pub fn find(a: &mut Atlas, ui: &mut egui::Ui, d: &Document) {
     }
     ui.horizontal(|ui| {
         ui.add(
-            egui::TextEdit::singleline(&mut a.editor_find)
+            crate::theme::field(&mut a.editor_find)
                 .id(egui::Id::new("find-text"))
                 .hint_text("본문 검색"),
         );
@@ -541,8 +541,8 @@ fn decision_toolbar(
                 ui.menu_button(a.t("메모 도구", "Note tools"), |ui| {
                     let blocks = a.t("블록 메모", "Block notes");
                     let preview = a.t("미리보기", "Preview");
-                    ui.checkbox(&mut a.desk.block_edit, blocks);
-                    ui.checkbox(&mut a.preview, preview);
+                    crate::theme::check(ui, &mut a.desk.block_edit, blocks);
+                    crate::theme::check(ui, &mut a.preview, preview);
                     if ui.button(a.t("본문 찾기", "Find in notes")).clicked() {
                         a.desk.find = true;
                         ui.memory_mut(|memory| memory.request_focus(egui::Id::new("find-text")));
@@ -756,7 +756,7 @@ fn document_menu(a: &mut Atlas, ui: &mut egui::Ui, d: &mut Document) -> (bool, b
                 let mut changed = false;
                 for folder in &mut a.prefs.layout.folders {
                     let mut present = folder.docs.iter().any(|entry| entry.0 == d.id);
-                    if ui.checkbox(&mut present, &folder.name).changed() {
+                    if crate::theme::check(ui, &mut present, &folder.name).changed() {
                         folder.docs.retain(|entry| entry.0 != d.id);
                         if present {
                             folder
@@ -968,9 +968,9 @@ pub fn section_summary(s: &crate::domain::Section, related: &[Document], updated
         rating(prior),
         delta,
         if s.modified.is_empty() {
-            updated.get(..10).unwrap_or("")
+            crate::domain::local_day(updated)
         } else {
-            s.modified.get(..10).unwrap_or("")
+            crate::domain::local_day(&s.modified)
         }
     )
 }

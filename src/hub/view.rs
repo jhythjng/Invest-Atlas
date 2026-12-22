@@ -239,11 +239,12 @@ pub(crate) fn tool(a: &mut Atlas, ui: &mut egui::Ui) {
                 ui.weak("등록된 인텔리전스 기업이 없습니다. 리서치를 저장하면 기업이 등록됩니다.");
             }
         } else {
-            for path in a
-                .hub
-                .topics
-                .iter()
-                .filter(|p| needle.is_empty() || p.to_lowercase().contains(&needle))
+            let open = match &a.hub.target {
+                Some(Target::Topic(path)) => path.as_str(),
+                _ => "",
+            };
+            for path in shown_topics(&a.hub.topics, open, &needle)
+                .into_iter()
                 .take(60)
             {
                 let on = a.hub.target == Some(Target::Topic(path.clone()));
@@ -273,6 +274,26 @@ pub(crate) fn tool(a: &mut Atlas, ui: &mut egui::Ui) {
         topic_map(a, ui, &path);
     }
     list(a, ui, "모든 자료");
+}
+
+/// 고를 수 있는 산업 경로. 검색하지 않을 때는 맨 위 분류와, 고른 경로가
+/// 속한 분류의 하위 경로만 보여 준다. 전부 늘어놓으면 찾기 어렵다.
+fn shown_topics<'a>(topics: &'a [String], open: &str, needle: &str) -> Vec<&'a String> {
+    let root = |path: &str| path.split('/').next().unwrap_or(path).to_owned();
+    let open = root(open);
+    topics
+        .iter()
+        .filter(|path| {
+            if needle.is_empty() {
+                // A path whose parent is not a topic itself has no other way in.
+                !path.contains('/')
+                    || root(path) == open
+                    || !topics.iter().any(|top| **top == root(path))
+            } else {
+                path.to_lowercase().contains(needle)
+            }
+        })
+        .collect()
 }
 
 /// 연구 도구의 자료 허브를 연다. 대상이 없으면 지난 대상을 그대로 둔다.
@@ -398,7 +419,7 @@ fn topic_map(a: &mut Atlas, ui: &mut egui::Ui, path: &str) {
                     } else {
                         entity.name.clone()
                     };
-                    if ui.checkbox(&mut on, label).changed() {
+                    if crate::theme::check(ui, &mut on, label).changed() {
                         toggle = Some((entity.id.clone(), on));
                     }
                 }
@@ -663,9 +684,8 @@ fn filters(a: &mut Atlas, ui: &mut egui::Ui) {
                         .changed();
                 }
             });
-        changed |= ui
-            .checkbox(&mut a.hub.filter.hide_refuted, "반박된 자료 숨기기")
-            .changed();
+        changed |=
+            crate::theme::check(ui, &mut a.hub.filter.hide_refuted, "반박된 자료 숨기기").changed();
     });
     if changed {
         a.hub.pages = 1;
@@ -870,4 +890,41 @@ fn sources(a: &mut Atlas, ui: &mut egui::Ui) {
                 });
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shown_topics;
+
+    #[test]
+    fn topics_open_one_branch_at_a_time() {
+        let topics = [
+            "금융",
+            "반도체",
+            "반도체/메모리",
+            "반도체/메모리/HBM",
+            "조선/기자재",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let shown = |open, needle| {
+            shown_topics(&topics, open, needle)
+                .into_iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        };
+        // A path whose own top is not listed stays reachable.
+        assert_eq!(shown("", ""), ["금융", "반도체", "조선/기자재"]);
+        assert_eq!(
+            shown("반도체/메모리", ""),
+            [
+                "금융",
+                "반도체",
+                "반도체/메모리",
+                "반도체/메모리/HBM",
+                "조선/기자재"
+            ]
+        );
+        assert_eq!(shown("", "hbm"), ["반도체/메모리/HBM"]);
+    }
 }

@@ -1215,7 +1215,7 @@ fn list(
                         ui.set_width(RAIL);
                         egui::ScrollArea::vertical()
                             .id_salt("md-board-topics")
-                            .auto_shrink([false, false])
+                            .auto_shrink([false, true])
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 2.;
                                 let clicked = article_topics::rail(ui, counts, b.pick.as_ref(), en);
@@ -1320,9 +1320,12 @@ fn list_body(
     }
     let output = egui::ScrollArea::vertical()
         .id_salt("md-board-list")
-        .auto_shrink([false, false])
+        .auto_shrink([false, true])
         .show(ui, |ui| {
-            for item in &b.items {
+            for (index, item) in b.items.iter().enumerate() {
+                if index > 0 {
+                    page_kit::rule(ui);
+                }
                 let selected = b.selected.as_deref() == Some(item.id.as_str());
                 let (response, lead) = row(ui, item, selected, labelled, en);
                 if lead {
@@ -1497,7 +1500,7 @@ fn row_text(ui: &mut egui::Ui, item: &Summary, title: &str) {
         .truncate()
         .selectable(false),
     );
-    let excerpt = excerpt(&item.excerpt);
+    let excerpt = crate::document_viewer::preview_line(&item.excerpt);
     if !excerpt.is_empty() {
         ui.add(
             egui::Label::new(
@@ -1509,16 +1512,6 @@ fn row_text(ui: &mut egui::Ui, item: &Summary, title: &str) {
             .selectable(false),
         );
     }
-}
-
-/// One line of plain text from the stored excerpt: Markdown markers and
-/// line breaks removed.
-fn excerpt(raw: &str) -> String {
-    raw.lines()
-        .map(|line| line.trim().trim_start_matches(['#', '>', '-', '*', ' ']))
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn pane(

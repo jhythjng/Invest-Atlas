@@ -1645,7 +1645,7 @@ mod tests {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         ui.add_space(40.);
                         let mut text = "hunter2".to_owned();
-                        let field = ui.add(egui::TextEdit::singleline(&mut text));
+                        let field = ui.add(crate::theme::field(&mut text));
                         mark_secret(ui, &field);
                         secret.set(field.rect);
                     });
@@ -1759,7 +1759,7 @@ mod tests {
                         let mut text = "hunter2".to_owned();
                         let field = ui.put(
                             Rect::from_min_size(egui::pos2(110., 135.), egui::vec2(80., 20.)),
-                            egui::TextEdit::singleline(&mut text),
+                            crate::theme::field(&mut text),
                         );
                         mark_secret(ui, &field);
                     });

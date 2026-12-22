@@ -259,8 +259,7 @@ fn toolbar(
         if filter {
             ui.add_space(12.);
             let label = t(en, "제목에 종목명 있는 것만", "Name in the title only");
-            let check = ui
-                .checkbox(&mut a.news_view.named, label)
+            let check = crate::theme::check(ui, &mut a.news_view.named, label)
                 .on_hover_text(t(
                     en,
                     "시장 전체를 다룬 기사처럼 이 종목이 잠깐 언급된 기사를 뺍니다.",

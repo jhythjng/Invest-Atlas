@@ -426,7 +426,7 @@ impl Outline {
         let mut target = jump;
         ui.horizontal(|ui| {
             let response = ui.add(
-                egui::TextEdit::singleline(&mut self.query)
+                crate::theme::field(&mut self.query)
                     .desired_width(180.)
                     .hint_text("본문에서 찾기"),
             );
@@ -483,7 +483,7 @@ impl Outline {
         let long = self.headings.iter().filter(|h| h.level <= 4).count() > 14;
         if long {
             ui.add(
-                egui::TextEdit::singleline(&mut self.toc_query)
+                crate::theme::field(&mut self.toc_query)
                     .hint_text("목차 검색")
                     .desired_width(f32::INFINITY),
             );
@@ -535,8 +535,8 @@ impl Outline {
                                 let toggle = ui
                                     .add(
                                         egui::Button::new(
-                                            egui::RichText::new(if closed { "▸" } else { "▾" })
-                                                .size(12.)
+                                            egui::RichText::new(if closed { "▶" } else { "▼" })
+                                                .size(9.)
                                                 .color(ui.visuals().weak_text_color()),
                                         )
                                         .frame(false)

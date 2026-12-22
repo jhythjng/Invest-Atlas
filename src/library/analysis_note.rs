@@ -345,7 +345,7 @@ pub(super) fn show_editor(a: &mut Atlas, ui: &mut egui::Ui) {
     if editor.find && !editor.preview {
         ui.horizontal_wrapped(|ui| {
             let field = ui.add(
-                egui::TextEdit::singleline(&mut editor.query)
+                crate::theme::field(&mut editor.query)
                     .hint_text("찾을 문구")
                     .desired_width(140.),
             );
@@ -353,7 +353,7 @@ pub(super) fn show_editor(a: &mut Atlas, ui: &mut egui::Ui) {
                 field.request_focus();
             }
             ui.add(
-                egui::TextEdit::singleline(&mut editor.replacement)
+                crate::theme::field(&mut editor.replacement)
                     .hint_text("바꿀 문구")
                     .desired_width(140.),
             );
@@ -565,6 +565,7 @@ fn edit_source(
             let response = ui.add(
                 egui::TextEdit::multiline(&mut editor.text)
                     .id(id.with("source"))
+                    .margin(egui::vec2(12., 8.))
                     .desired_width(f32::INFINITY)
                     .desired_rows(((height - 16.) / (size * 1.25)).max(3.) as usize)
                     .font(egui::FontId::monospace(size))

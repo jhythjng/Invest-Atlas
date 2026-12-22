@@ -6,7 +6,7 @@ use crate::{
     },
     theme,
 };
-use eframe::egui::{self, Align, Button, Id, Layout, Modal, RichText, ScrollArea, TextEdit};
+use eframe::egui::{self, Align, Button, Id, Layout, Modal, RichText, ScrollArea};
 
 #[derive(Clone, Default)]
 struct Draft {
@@ -221,7 +221,10 @@ fn question_list(
                 };
                 ui.push_id(&question.id, |ui| {
                     let label = format!("{title}  ·  {points}");
-                    let row = Button::new(label).selected(*selected == index).truncate();
+                    let row = Button::new(label)
+                        .selected(*selected == index)
+                        .corner_radius(crate::theme::RADIUS_CONTROL)
+                        .truncate();
                     let response = ui
                         .add_sized([ui.available_width(), 29.], row)
                         .on_hover_text(title);
@@ -282,7 +285,7 @@ fn question_fields(
     ));
     ui.label(a.t("질문 제목", "Title"));
     let title = ui.add(
-        TextEdit::singleline(&mut question.title)
+        crate::theme::field(&mut question.title)
             .id_salt((&question.id, "title"))
             .hint_text(a.t(
                 "예: 실적 변화의 근거",
@@ -295,7 +298,7 @@ fn question_fields(
     }
     ui.label(a.t("설명", "Details"));
     ui.add(
-        TextEdit::multiline(&mut question.prompt)
+        crate::theme::area(&mut question.prompt)
             .id_salt((&question.id, "prompt"))
             .desired_width(f32::INFINITY)
             .desired_rows(4)

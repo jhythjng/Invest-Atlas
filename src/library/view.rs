@@ -1565,7 +1565,7 @@ fn detail_body(a: &mut Atlas, ui: &mut egui::Ui, id: &str) {
     if a.library.view_find && !reading_pdf(a) && !premium_reading(a) {
         ui.horizontal(|ui| {
             ui.label("본문 찾기");
-            let edit = ui.text_edit_singleline(&mut a.library.find);
+            let edit = ui.add(crate::theme::field(&mut a.library.find));
             crate::ui_audit::mark(ui, &edit, "본문 검색 입력", "searchbox");
             if ui.small_button("닫기").clicked() {
                 a.library.view_find = false;
@@ -1635,8 +1635,8 @@ fn metadata(a: &mut Atlas, ui: &mut egui::Ui) {
                 }
                 ui.menu_button("리포트 작업", |ui| {
                     let r = a.library.report.as_mut().unwrap();
-                    changed |= ui.checkbox(&mut r.favorite, "즐겨찾기").changed();
-                    changed |= ui.checkbox(&mut r.archived, "보관함").changed();
+                    changed |= crate::theme::check(ui, &mut r.favorite, "즐겨찾기").changed();
+                    changed |= crate::theme::check(ui, &mut r.archived, "보관함").changed();
                     if crate::deletion::button(ui, a.prefs.english, false).clicked() {
                         let ids = vec![r.id.clone()];
                         let title = r.title();
@@ -1658,7 +1658,7 @@ fn metadata(a: &mut Atlas, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     ui.add_sized([108., 22.], egui::Label::new(label));
                     if ui
-                        .add(egui::TextEdit::singleline(&mut v).desired_width(ui.available_width()))
+                        .add(crate::theme::field(&mut v).desired_width(ui.available_width()))
                         .changed()
                     {
                         r.meta.insert(k.into(), json!(v));
@@ -1694,7 +1694,7 @@ fn metadata(a: &mut Atlas, ui: &mut egui::Ui) {
                 let mut s = r.get(k);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(label);
-                    if ui.text_edit_singleline(&mut s).changed() {
+                    if ui.add(crate::theme::field(&mut s)).changed() {
                         r.meta.insert(k.into(), json!(s));
                         changed = true
                     }
@@ -1739,7 +1739,7 @@ fn metadata(a: &mut Atlas, ui: &mut egui::Ui) {
                             .or_insert_with(|| r.meta.get(k).map(editable).unwrap_or_default());
                         ui.horizontal_wrapped(|ui| {
                             ui.label(label);
-                            let res = ui.text_edit_singleline(text);
+                            let res = ui.add(crate::theme::field(text));
                             if res.lost_focus()
                                 && r.meta.get(k).map(editable).unwrap_or_default() != *text
                             {
@@ -1767,8 +1767,8 @@ fn metadata(a: &mut Atlas, ui: &mut egui::Ui) {
             }
             ui.small(format!(
                 "등록 {}   ·   수정 {}",
-                r.created.get(..10).unwrap_or(""),
-                r.updated.get(..10).unwrap_or("")
+                crate::domain::local_day(&r.created),
+                crate::domain::local_day(&r.updated)
             ));
             if changed {
                 mark(a)
@@ -1828,7 +1828,7 @@ fn notes(a: &mut Atlas, ui: &mut egui::Ui, personal: bool) {
             if personal && a.library.edit {
                 changed = ui
                     .add(
-                        egui::TextEdit::multiline(body)
+                        crate::theme::area(body)
                             .font(egui::FontId::proportional(size))
                             .desired_width(f32::INFINITY)
                             .desired_rows(24)
@@ -2010,7 +2010,7 @@ fn history(a: &mut Atlas, ui: &mut egui::Ui) {
         return;
     }
     let summarize = |(v, date, reason): &(i64, String, String)| {
-        format!("#{v}  ·  {}  ·  {reason}", date.get(..19).unwrap_or(date))
+        format!("#{v}  ·  {}  ·  {reason}", crate::domain::local_time(date))
     };
     let current = versions
         .iter()
@@ -2158,9 +2158,9 @@ fn connections(a: &mut Atlas, ui: &mut egui::Ui) {
                 &crate::knowledge_links::Target::Report(id.clone()),
             );
             ui.label("원문 주장 또는 인용문");
-            ui.text_edit_multiline(&mut a.library.quote);
+            ui.add(crate::theme::area(&mut a.library.quote));
             ui.label("나의 해석");
-            ui.text_edit_multiline(&mut a.library.comment);
+            ui.add(crate::theme::area(&mut a.library.comment));
             ui.horizontal_wrapped(|ui| {
                 ui.label("연결할 투자 가설");
                 egui::ComboBox::from_id_salt("cite-thesis")
@@ -2352,7 +2352,7 @@ pub fn related(a: &mut Atlas, ui: &mut egui::Ui, shelf: &str, stock: Option<&Sto
             ui.weak("연결된 리포트가 없습니다.");
         }
         if shelf == "보유 종목 관련 리포트" {
-            ui.checkbox(&mut a.library.weight_order, "보유 비중 높은 종목부터");
+            crate::theme::check(ui, &mut a.library.weight_order, "보유 비중 높은 종목부터");
         }
         let mut rows = a.library.related.iter().collect::<Vec<_>>();
         if shelf == "보유 종목 관련 리포트" && a.library.weight_order {
@@ -2431,11 +2431,7 @@ fn stats(a: &mut Atlas, ui: &mut egui::Ui, s: &Stock) {
             ("발행 종료", &mut a.library.stats_until),
             ("기관(쉼표)", &mut a.library.stats_org),
         ] {
-            ui.add(
-                egui::TextEdit::singleline(v)
-                    .hint_text(t)
-                    .desired_width(125.),
-            );
+            ui.add(crate::theme::field(v).hint_text(t).desired_width(125.));
         }
     });
     let (id, from, until, org) = (
@@ -2738,7 +2734,7 @@ fn review_window(a: &mut Atlas, ctx: &egui::Context) {
             ui.label("붙여넣은 원문");
             if ui
                 .add(
-                    egui::TextEdit::multiline(&mut rv.text)
+                    crate::theme::area(&mut rv.text)
                         .desired_rows(8)
                         .desired_width(f32::INFINITY),
                 )
@@ -2787,7 +2783,7 @@ fn review_window(a: &mut Atlas, ctx: &egui::Context) {
                 for (k, s, enabled) in &mut rv.fields {
                     ui.push_id(k.as_str(), |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.checkbox(enabled, field_name(k));
+                            crate::theme::check(ui, enabled, field_name(k));
                             let old = a
                                 .library
                                 .report
@@ -2800,7 +2796,7 @@ fn review_window(a: &mut Atlas, ctx: &egui::Context) {
                                 short(&old, 48)
                             });
                             ui.label("→");
-                            ui.text_edit_singleline(s);
+                            ui.add(crate::theme::field(s));
                         });
                         if k == "companies" {
                             if let Ok(v) = parsed(k, s) {
@@ -2917,7 +2913,7 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                     .range(0..=3650)
                     .prefix("최근 발행 일수 (0 = 전체) "),
             );
-            ui.checkbox(&mut f.counter, "가설 반대 증거로 연결된 리포트");
+            crate::theme::check(ui, &mut f.counter, "가설 반대 증거로 연결된 리포트");
             egui::Grid::new("advanced-filters")
                 .num_columns(2)
                 .show(ui, |ui| {
@@ -2937,7 +2933,7 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                         ("컬렉션", &mut f.collection),
                     ] {
                         ui.label(label);
-                        ui.text_edit_singleline(s);
+                        ui.add(crate::theme::field(s));
                         ui.end_row();
                     }
                 });
@@ -2951,14 +2947,14 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                 )
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut f.stock, String::new(), "모든 기업");
-                    for s in &a.stocks {
+                    for s in a.stocks.iter().filter(|s| !s.deleted) {
                         ui.selectable_value(&mut f.stock, s.id.clone(), &s.name);
                     }
                 });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut f.holding, "보유 종목");
-                ui.checkbox(&mut f.favorite, "즐겨찾기");
-                ui.checkbox(&mut f.pending, "미분석");
+                crate::theme::check(ui, &mut f.holding, "보유 종목");
+                crate::theme::check(ui, &mut f.favorite, "즐겨찾기");
+                crate::theme::check(ui, &mut f.pending, "미분석");
             });
             ui.collapsing("열 표시 · 너비 · 순서", |ui| {
                 ui.add(
@@ -2969,7 +2965,7 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                 for &(k, n) in FIELDS {
                     ui.horizontal(|ui| {
                         let mut on = p.columns.iter().any(|s| s == k);
-                        if ui.checkbox(&mut on, n).changed() {
+                        if crate::theme::check(ui, &mut on, n).changed() {
                             p.columns.retain(|v| v != k);
                             if on {
                                 p.columns.push(k.into())
@@ -3005,7 +3001,7 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                             }
                         });
                 }
-                ui.checkbox(&mut p.desc, "내림차순");
+                crate::theme::check(ui, &mut p.desc, "내림차순");
             });
             ui.collapsing("리포트 단축키", |ui| {
                 for (name, default) in [
@@ -3021,7 +3017,7 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                     ui.horizontal(|ui| {
                         ui.label(name);
                         let s = p.shortcut.entry(name.into()).or_insert(default.into());
-                        ui.text_edit_singleline(s);
+                        ui.add(crate::theme::field(s));
                         if crate::workspace::parse_key(s).is_none() {
                             ui.weak("키 조합 확인");
                         }
@@ -3029,7 +3025,7 @@ fn advanced(a: &mut Atlas, ctx: &egui::Context) {
                 }
             });
             ui.label("내보낼 PDF 이름 규칙");
-            ui.text_edit_singleline(&mut p.export_name);
+            ui.add(crate::theme::field(&mut p.export_name));
             if ui.button("설정 저장").clicked() {
                 sort_rows(a);
                 a.persist();
@@ -3069,7 +3065,7 @@ fn batch(a: &mut Atlas, ctx: &egui::Context) {
                         ui.selectable_value(&mut op, s.into(), s);
                     }
                 });
-            ui.text_edit_singleline(&mut a.library.bulk_value);
+            ui.add(crate::theme::field(&mut a.library.bulk_value));
             if ui.button("대상 확인 및 실행").clicked() {
                 flush(a, "일괄 작업 전 저장");
                 let ids = a.library.checked.iter().cloned().collect::<Vec<_>>();
@@ -3221,7 +3217,7 @@ fn compare(a: &mut Atlas, ctx: &egui::Context) {
                 chart(a, ui, &points);
             }
             ui.label("내 비교 노트 · 외부 분석 붙여넣기");
-            ui.text_edit_multiline(&mut a.library.compare_note);
+            ui.add(crate::theme::area(&mut a.library.compare_note));
             if ui.button("비교 노트를 선택 리포트에 연결").clicked()
                 && !a.library.compare_note.trim().is_empty()
             {
@@ -3262,15 +3258,11 @@ fn prompts(a: &mut Atlas, ctx: &egui::Context) {
                     }
                 });
             if let Some(s) = p.prompts.get_mut(&p.prompt_name) {
-                ui.add(
-                    egui::TextEdit::multiline(s)
-                        .desired_rows(14)
-                        .desired_width(540.),
-                );
+                ui.add(crate::theme::area(s).desired_rows(14).desired_width(540.));
             }
-            ui.checkbox(&mut p.prompt_json, "구조화된 JSON 스키마 포함");
+            crate::theme::check(ui, &mut p.prompt_json, "구조화된 JSON 스키마 포함");
             ui.horizontal(|ui| {
-                ui.text_edit_singleline(&mut a.library.new_prompt);
+                ui.add(crate::theme::field(&mut a.library.new_prompt));
                 if ui.button("템플릿 추가").clicked() && !a.library.new_prompt.trim().is_empty()
                 {
                     p.prompt_name = a.library.new_prompt.trim().into();
@@ -3320,11 +3312,11 @@ fn manage(a: &mut Atlas, ctx: &egui::Context) {
  if let Some((id,name,text))=choice{a.library.profile_id=id.clone();a.library.entity_name=name;a.library.profile=serde_json::from_str(&text).unwrap_or_else(|_|Profile{note:text,..Default::default()});a.library.profile_rows.clear();a.library.affiliations.clear();
  let filter=Filter{entity:id.clone(),..Default::default()};job(a,move|db|Ok((listing(db,&filter)?,strings(&db.conn,"SELECT institution||'  '||since FROM research_affiliations WHERE analyst=? ORDER BY since",&id)?)),|a,(rows,history)|{a.library.profile_rows=rows;a.library.affiliations=history;});}
  ui.separator();
- ui.label("이름 · 산업 계층은 / 로 구분");ui.text_edit_singleline(&mut a.library.entity_name);
+ ui.label("이름 · 산업 계층은 / 로 구분");ui.add(crate::theme::field(&mut a.library.entity_name));
  if matches!(a.library.profile_kind.as_str(),"institution"|"analysts"){
  let p=&mut a.library.profile;
- for(l,s)in [("국가",&mut p.country),("담당 산업·기업",&mut p.coverage),("사용자 평가",&mut p.rating)]{ui.horizontal(|ui|{ui.label(l);ui.text_edit_singleline(s);});}
- ui.checkbox(&mut p.favorite,"프로필 즐겨찾기");ui.label("개인 메모");ui.text_edit_multiline(&mut p.note);
+ for(l,s)in [("국가",&mut p.country),("담당 산업·기업",&mut p.coverage),("사용자 평가",&mut p.rating)]{ui.horizontal(|ui|{ui.label(l);ui.add(crate::theme::field(s));});}
+ crate::theme::check(ui, &mut p.favorite,"프로필 즐겨찾기");ui.label("개인 메모");ui.add(crate::theme::area(&mut p.note));
  }
  ui.horizontal_wrapped(|ui|{
  if ui.button("새 항목").clicked(){a.library.profile_id.clear();a.library.entity_name.clear();a.library.profile=Default::default();a.library.profile_rows.clear();a.library.affiliations.clear();}
@@ -3334,7 +3326,7 @@ fn manage(a: &mut Atlas, ctx: &egui::Context) {
  if !a.library.profile_id.is_empty()&&ui.button("연결 리포트 목록").clicked(){a.prefs.library.filter=Filter{entity:a.library.profile_id.clone(),..Default::default()};a.library.manage=false;}
  });
  if a.library.profile_kind=="analysts"&&!a.library.profile_id.is_empty(){ui.separator();ui.strong("소속 변경 이력");for s in &a.library.affiliations{ui.small(s);}
- ui.horizontal_wrapped(|ui|{ui.add(egui::TextEdit::singleline(&mut a.library.affiliation).hint_text("새 소속 기관명").desired_width(130.));ui.add(egui::TextEdit::singleline(&mut a.library.since).hint_text("YYYY-MM-DD").desired_width(110.));
+ ui.horizontal_wrapped(|ui|{ui.add(crate::theme::field(&mut a.library.affiliation).hint_text("새 소속 기관명").desired_width(130.));ui.add(crate::theme::field(&mut a.library.since).hint_text("YYYY-MM-DD").desired_width(110.));
  if ui.button("소속 추가").clicked(){let(id,org,date)=(a.library.profile_id.clone(),a.library.affiliation.trim().to_string(),a.library.since.clone());
  job(a,move|db|{anyhow::ensure!(!org.is_empty(),"소속 기관명이 필요합니다.");chrono::NaiveDate::parse_from_str(&date,"%Y-%m-%d")?;db.conn.execute("INSERT OR IGNORE INTO research_affiliations VALUES(?,?,?)",params![id,org,date])?;strings(&db.conn,"SELECT institution||'  '||since FROM research_affiliations WHERE analyst=? ORDER BY since",&id)},|a,v|a.library.affiliations=v);}});}
  if !a.library.profile_rows.is_empty(){ui.separator();ui.strong("발행 리포트와 전망 이력");let mut open_id=None;
@@ -3517,7 +3509,7 @@ fn table(a: &mut Atlas, ui: &mut egui::Ui) {
                 let title = r.get("title");
                 let mut on = a.library.checked.contains(&id);
                 if ui
-                    .put(cell, egui::Checkbox::without_text(&mut on))
+                    .put(cell, crate::theme::Check::new(&mut on, ""))
                     .changed()
                 {
                     if ui.input(|i| i.modifiers.shift) {

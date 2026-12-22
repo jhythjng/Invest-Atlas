@@ -265,7 +265,7 @@ fn edit_checklist(
         let (toggle, edited) = ui
             .horizontal(|ui| {
                 let toggle = ui
-                    .add_enabled(can_toggle, egui::Checkbox::without_text(&mut checked))
+                    .add_enabled(can_toggle, crate::theme::Check::new(&mut checked, ""))
                     .on_hover_text(if checked {
                         "미완료로 표시"
                     } else {
@@ -321,7 +321,7 @@ fn draft(
         .horizontal(|ui| {
             ui.label(draft.kind.label());
             let response = ui.add(
-                egui::TextEdit::singleline(&mut draft.text)
+                crate::theme::field(&mut draft.text)
                     .id(id)
                     .desired_width((ui.available_width() - 70.).max(60.))
                     .hint_text("내용 입력"),
@@ -411,7 +411,7 @@ pub(super) fn edit(a: &mut Atlas, ui: &mut egui::Ui, doc: &mut Document) {
                         let grip = ui
                             .add_enabled(
                                 can_restructure,
-                                egui::Label::new("⋮⋮").sense(egui::Sense::drag()),
+                                egui::Label::new("☰").sense(egui::Sense::drag()),
                             )
                             .on_hover_text("드래그하여 이동");
                         grip.dnd_set_drag_payload((key, index));
@@ -762,7 +762,7 @@ impl<'a> AnalysisTable<'a> {
                     if self.title.is_none() {
                         header_changed |= ui
                             .add(
-                                egui::TextEdit::singleline(field)
+                                crate::theme::field(field)
                                     .font(egui::TextStyle::Small)
                                     .desired_width(column_width)
                                     .hint_text("열 이름"),
@@ -776,7 +776,7 @@ impl<'a> AnalysisTable<'a> {
                 for (index, row) in self.rows.iter_mut().enumerate() {
                     for cell in row {
                         changed |= ui
-                            .add(egui::TextEdit::singleline(cell).desired_width(column_width))
+                            .add(crate::theme::field(cell).desired_width(column_width))
                             .changed();
                     }
                     if can_remove && crate::deletion::icon(ui, "행 삭제").clicked() {

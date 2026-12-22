@@ -5,6 +5,7 @@ pub mod backup;
 mod broker_reports;
 mod broker_reports_save;
 mod broker_reports_view;
+mod calculators;
 pub mod database;
 pub mod decision_compass;
 mod decision_compass_view;

@@ -376,7 +376,7 @@ pub(crate) fn show(a: &mut Atlas, ctx: &egui::Context) {
                         }
                     } else {
                         let input = ui.add(
-                            egui::TextEdit::multiline(&mut draft.text)
+                            crate::theme::area(&mut draft.text)
                                 .id_salt("import-material-text")
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(5)
@@ -505,7 +505,7 @@ fn library_candidate(
 fn resolve_duplicate(a: &Atlas, ctx: &egui::Context, draft: &Draft) -> Option<Option<SaveChoice>> {
     let modal = egui::Modal::new(egui::Id::new("import-duplicate-check")).show(ctx, |ui| {
         ui.set_width(455.);
-        ui.heading(a.t("리서치 확인", "Review import"));
+        ui.label(crate::theme::headline(a.t("리서치 확인", "Review import"), 19.));
         if draft.checking {
             ui.spinner();
             ui.label(a.t("같거나 비슷한 자료를 찾고 있습니다.", "Checking existing reports."));

@@ -96,7 +96,7 @@ mod tests {
         let mut frame = |focus_field: bool, focus_button: bool| {
             let _ = ctx.run(egui::RawInput::default(), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    let field = ui.text_edit_singleline(&mut text);
+                    let field = ui.add(crate::theme::field(&mut text));
                     let button = ui.button("붙여넣기 대상 아님");
                     if focus_field {
                         field.request_focus();

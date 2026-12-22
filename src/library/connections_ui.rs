@@ -168,7 +168,7 @@ fn company_links(
             .data_mut(|data| data.get_temp::<String>(key))
             .unwrap_or_default();
         ui.add(
-            egui::TextEdit::singleline(&mut query)
+            crate::theme::field(&mut query)
                 .desired_width(228.)
                 .hint_text("기업명 · 종목 코드"),
         );
@@ -244,7 +244,7 @@ fn topic_links(
             .data_mut(|data| data.get_temp::<String>(key))
             .unwrap_or_default();
         let input = ui.add(
-            egui::TextEdit::singleline(&mut query)
+            crate::theme::field(&mut query)
                 .desired_width(228.)
                 .hint_text("주제 검색 또는 새 이름"),
         );

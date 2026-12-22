@@ -425,7 +425,7 @@ pub(crate) fn editor(a: &mut Atlas, ctx: &egui::Context) {
             radios(ui, &mut edit.state.stance, &STANCES);
             ui.label("메모");
             ui.add(
-                egui::TextEdit::multiline(&mut edit.state.note)
+                crate::theme::area(&mut edit.state.note)
                     .desired_rows(3)
                     .desired_width(f32::INFINITY)
                     .hint_text("무엇으로 확인했는지, 무엇이 틀렸는지"),
@@ -442,7 +442,7 @@ pub(crate) fn editor(a: &mut Atlas, ctx: &egui::Context) {
                 for change in edit.history.iter().take(12) {
                     ui.weak(format!(
                         "{} · {} {} → {}",
-                        change.at.get(..16).unwrap_or(&change.at),
+                        crate::domain::local_time(&change.at),
                         match change.field.as_str() {
                             "verification" => "검증",
                             "nature" => "성격",
