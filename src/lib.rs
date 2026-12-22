@@ -24,6 +24,7 @@ mod feeds;
 #[cfg(test)]
 mod feeds_bench;
 mod feeds_link;
+mod feeds_stocks;
 mod feeds_topics;
 mod feeds_view;
 mod font_settings;

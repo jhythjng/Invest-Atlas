@@ -21,6 +21,37 @@ fn t(en: bool, ko: &'static str, english: &'static str) -> &'static str {
 /// Posts listed before "더 보기".
 const PAGE: usize = 40;
 
+/// What the page lists: every post, or one of the shelves above the subscriptions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+enum Section {
+    #[default]
+    All,
+    /// Posts that name a stock on the watchlist or among the holdings.
+    Mine,
+    /// Posts kept to read later.
+    Saved,
+    /// Posts of the favourite sources.
+    Pinned,
+}
+
+impl Section {
+    fn label(self, en: bool) -> &'static str {
+        match self {
+            Self::All => t(en, "모든 글", "All posts"),
+            Self::Mine => t(en, "내 종목 글", "My stocks"),
+            Self::Saved => t(en, "나중에 읽기", "Read later"),
+            Self::Pinned => t(en, "즐겨찾기", "Favourites"),
+        }
+    }
+
+    /// Whether a row of the source list names a shelf.
+    fn shelf(name: &str) -> bool {
+        [Self::Mine, Self::Saved, Self::Pinned]
+            .iter()
+            .any(|shelf| name == shelf.label(false) || name == shelf.label(true))
+    }
+}
+
 /// What the page is showing and typing, kept for the session.
 pub(crate) struct View {
     form: bool,
@@ -30,8 +61,8 @@ pub(crate) struct View {
     focus: bool,
     /// Post open in the reader: (source key, post id).
     reader: Option<(String, String)>,
-    /// Topic headings the user turned from their usual state: folded in the source list, or
-    /// unfolded among a narrow window's chips, which start folded when there are many.
+    /// Topic headings of the source list the user turned from their usual state: folded, or
+    /// unfolded once there are so many sources that they start folded.
     folded: Vec<Topic>,
     /// Source waiting for the remove confirmation.
     remove: Option<String>,
@@ -70,14 +101,28 @@ pub(crate) struct View {
     drop: Option<Trouble>,
     /// What the last export wrote, or why it failed, and whether it worked.
     export_note: Option<(String, bool)>,
+    section: Section,
+    /// The stock 내 종목 글 is narrowed to.
+    stock: Option<String>,
+    /// Posts naming the user's stocks.
+    mentions: crate::feeds_stocks::Mentions,
+    /// Words the source list is searched for.
+    find_source: String,
+    /// The favourites' heading is folded.
+    pinned_folded: bool,
+    /// Place in the list of the post read last, for reading on after the list lost it.
+    at: usize,
+    /// Goes up on every visit, so each one starts at the top of the lists.
+    visit: u64,
 }
 
-/// The shown posts in date order. Each entry is (source index, slot in `feeds`, post index);
-/// `feeds` holds the posts as they were when sorted, so an entry stays valid while newer
-/// downloads wait for the next sort.
+/// The shown posts in order. Each entry is (index in `sources`, slot in `feeds`, post index);
+/// both hold what was sorted, so an entry stays valid while newer downloads wait for the
+/// next sort.
 struct Order {
     key: OrderKey,
     at: std::time::Instant,
+    sources: Vec<Source>,
     feeds: Vec<std::sync::Arc<crate::feeds::Feed>>,
     /// The newest posts in order; only as many as the list can show before "더 보기".
     entries: Vec<(usize, usize, usize)>,
@@ -98,6 +143,10 @@ struct OrderKey {
     selected: Option<String>,
     query: String,
     fresh: bool,
+    section: Section,
+    stock: Option<String>,
+    /// Goes up when other posts name the user's stocks; 0 where that does not matter.
+    mentions: u64,
 }
 
 impl Default for View {
@@ -131,6 +180,13 @@ impl Default for View {
             health: false,
             drop: None,
             export_note: None,
+            section: Section::All,
+            stock: None,
+            mentions: Default::default(),
+            find_source: String::new(),
+            pinned_folded: false,
+            at: 0,
+            visit: 0,
         }
     }
 }
@@ -146,6 +202,10 @@ impl View {
         self.drop = None;
         self.health = false;
         self.export_note = None;
+        self.section = Section::All;
+        self.stock = None;
+        self.find_source.clear();
+        self.visit += 1;
         // A new visit starts new marks, so posts listed as new are sorted again.
         self.order = None;
     }
@@ -154,7 +214,15 @@ impl View {
 /// Starts an audit scenario from the plain list of every source.
 #[cfg(feature = "ui-audit")]
 pub(crate) fn reset(a: &mut Atlas) {
-    a.feed_view = View::default();
+    let visit = a.feed_view.visit + 1;
+    a.feed_view = View {
+        visit,
+        ..View::default()
+    };
+    a.prefs.feeds.saved.clear();
+    a.prefs.feeds.read.clear();
+    a.prefs.feeds.titles_only = false;
+    a.prefs.feeds.order = 0;
     a.feeds.add_error = None;
     a.feeds.bulk = None;
     a.feed_link.install(false);
@@ -174,6 +242,9 @@ pub(crate) fn reset(a: &mut Atlas) {
         .feeds
         .sources
         .retain(|source| fixture.contains(&source.key()));
+    for source in &mut a.prefs.feeds.sources {
+        source.pinned = false;
+    }
 }
 
 /// Adds a blog without posts and a channel quiet for a year, for the list of troubles.
@@ -239,6 +310,24 @@ enum Action {
     /// Fold every topic heading, or unfold them all.
     FoldAll(bool),
     Select(Option<String>),
+    /// Show every post or one of the shelves.
+    Section(Section),
+    /// Narrow 내 종목 글 to one stock, or show them all.
+    Stock(Option<String>),
+    /// Leave for a stock's screen.
+    OpenStock(String),
+    /// Keep a post to read later, or let go of it.
+    Later(String, String),
+    /// Mark one post read without opening it.
+    Seen(String, String),
+    Copy(String),
+    /// Add a source to the favourites, or take it out.
+    Pin(String),
+    FoldPinned,
+    FindSource(String),
+    /// Order of the source list (`Preferences::order`).
+    Arrange(u32),
+    TitlesOnly(bool),
     /// Search the posts for these words.
     Query(String),
     /// Show only the posts new on this visit, or every post.
@@ -317,14 +406,47 @@ fn mark(a: &Atlas, source: &Source) -> Option<DateTime<Utc>> {
         .unwrap_or(source.seen)
 }
 
-/// Posts newer than the mark this visit started from, so the counts stay put while
-/// the user reads them (the stored mark moves on as soon as posts are shown).
+/// Posts newer than the mark this visit started from and not opened yet, so the counts stay
+/// put while the list is looked over (the stored mark moves on as soon as posts are shown).
 fn new_posts(a: &Atlas, source: &Source) -> usize {
-    Source {
-        seen: mark(a, source),
-        ..Source::default()
-    }
-    .unread(a.feeds.feeds.get(&source.key()).map(|feed| &**feed))
+    let Some(mark) = mark(a, source) else {
+        return 0;
+    };
+    let key = source.key();
+    let read = a.prefs.feeds.read.get(&key);
+    // Posts are kept newest first, so counting stops at the first one already seen.
+    a.feeds.feeds.get(&key).map_or(0, |feed| {
+        feed.posts
+            .iter()
+            .take_while(|post| post.time.is_some_and(|time| time > mark))
+            .filter(|post| read.is_none_or(|read| !read.contains(&post.id)))
+            .count()
+    })
+}
+
+/// Whether a post shows as new: after this visit's mark and not opened.
+fn is_new(a: &Atlas, source: &Source, post: &Post) -> bool {
+    mark(a, source)
+        .zip(post.time)
+        .is_some_and(|(mark, time)| time > mark)
+        && !a.prefs.feeds.is_read(&source.key(), &post.id)
+}
+
+/// The new posts of the shown sources that name one of the user's stocks.
+fn new_mentions(a: &Atlas) -> usize {
+    a.prefs
+        .feeds
+        .sources
+        .iter()
+        .filter(|source| visible(source, a.prefs.feeds.filter, a.prefs.feeds.topic))
+        .filter_map(|source| Some((source, a.feed_view.mentions.of(&source.key())?)))
+        .map(|(source, (feed, hits))| {
+            hits.iter()
+                .filter_map(|(post, _)| feed.posts.get(*post as usize))
+                .filter(|post| is_new(a, source, post))
+                .count()
+        })
+        .sum()
 }
 
 fn matches_filter(source: &Source, filter: usize) -> bool {
@@ -363,9 +485,17 @@ fn badge(ui: &mut egui::Ui, count: usize) {
     paint_badge(ui, rect, count);
 }
 
+fn badge_text(count: usize) -> String {
+    if count > 99 {
+        "99+".into()
+    } else {
+        count.to_string()
+    }
+}
+
 fn badge_width(ui: &egui::Ui, count: usize) -> f32 {
     let galley = ui.painter().layout_no_wrap(
-        count.min(99).to_string(),
+        badge_text(count),
         theme::title_font(11.),
         egui::Color32::PLACEHOLDER,
     );
@@ -375,9 +505,9 @@ fn badge_width(ui: &egui::Ui, count: usize) -> f32 {
 fn paint_badge(ui: &egui::Ui, rect: Rect, count: usize) {
     let fill = ui.visuals().hyperlink_color;
     let ink = theme::ink_on(fill);
-    let galley =
-        ui.painter()
-            .layout_no_wrap(count.min(99).to_string(), theme::title_font(11.), ink);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(badge_text(count), theme::title_font(11.), ink);
     ui.painter().rect_filled(rect, rect.height() / 2., fill);
     ui.painter()
         .galley(rect.center() - galley.size() / 2., galley, ink);
@@ -424,11 +554,6 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
     let en = a.prefs.english;
     let ctx = ui.ctx().clone();
     // A source that finished checking appears in the list: close the form and show it.
-    if let Some(key) = a.feed_view.reader.as_ref().map(|(key, _)| key.clone()) {
-        if !a.prefs.feeds.sources.iter().any(|s| s.key() == key) {
-            a.feed_view.reader = None;
-        }
-    }
     if a.feed_view.form && a.feeds.adding.is_none() && a.feeds.add_error.is_none() {
         if let Some(added) = a.feed_view.pending.take() {
             if a.prefs.feeds.sources.iter().any(|s| s.key() == added) {
@@ -469,10 +594,38 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
         }
     }
     mark_seen(a);
+    let generation = a.feeds.generation;
+    if a.feed_view
+        .mentions
+        .update(&a.stocks, &a.feeds.feeds, generation)
+    {
+        ctx.request_repaint();
+    }
     sort_posts(a, &ctx);
     if std::mem::take(&mut a.feed_view.find) {
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::new(SEARCH)));
     }
+    let mut actions = Vec::new();
+    // An open post takes the page, as on every other menu.
+    if let Some((source, post)) = open_post(a) {
+        let task = (source.key(), post.id.clone());
+        if source.platform == Platform::Naver
+            && post.body.is_none()
+            && !a.feeds.reading.contains(&task)
+            && !a.feeds.body_errors.contains_key(&task)
+        {
+            a.feeds.read_body(&ctx, &source, &post.id);
+        }
+        if a.prefs.feeds.keep_body(&task.0, &post) {
+            a.persist();
+        }
+        reader(a, ui, &source, &post, &mut actions);
+        for action in actions {
+            apply(a, &ctx, action);
+        }
+        return;
+    }
+    a.feed_view.reader = None;
 
     let title = t(en, "텔레 블로그", "Telegram & blogs");
     let overline = t(
@@ -482,12 +635,11 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
     );
     let note = t(
         en,
-        "구독한 공개 텔레그램 채널과 네이버 블로그의 새 글을 한곳에서 읽습니다. 앱이 열려 있는 동안 30분마다 새 글을 확인합니다.",
-        "Read new posts from the public Telegram channels and Naver blogs you follow. New posts are checked every 30 minutes while the app is open.",
+        "구독한 공개 텔레그램 채널과 네이버 블로그의 새 글을 한곳에서 읽습니다.",
+        "Read new posts from the public Telegram channels and Naver blogs you follow.",
     );
     let loading = !a.feeds.loading.is_empty();
     let has_sources = !a.prefs.feeds.sources.is_empty();
-    let mut actions = Vec::new();
     let linked = a.feed_link.account.is_some();
     page_kit::header(ui, overline, title, note, |ui| {
         if theme::primary(ui, t(en, "＋ 구독 추가", "＋ Follow")).clicked() {
@@ -519,62 +671,143 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
     let cards = a.feed_view.link || a.feed_link.busy() || a.feed_view.form || !has_sources;
     // The source list sits beside the posts from this width; narrower, its chips go above them.
     let wide = ui.available_width() >= 900.;
-    // A narrow window gives an open post, a search or the sources to look after the room the
-    // chips would take, as list-and-detail screens do; an open post also hides the filters.
-    let reading = a.feed_view.reader.is_some();
-    let focused = reading || a.feed_view.health || !a.feed_view.query.trim().is_empty();
-    let filters = wide || !reading;
     if !cards {
-        above_lists(a, ui, has_sources, filters, &mut actions);
+        above_lists(a, ui, has_sources, &mut actions);
     }
-    let scroll = a
-        .feed_view
-        .reader
-        .as_ref()
-        .map_or(String::new(), |(key, id)| format!("{key}/{id}"));
-    egui::ScrollArea::vertical()
-        .id_salt(("feeds-scroll", scroll))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            if cards {
-                above_lists(a, ui, has_sources, filters, &mut actions);
-            }
-            if !has_sources {
-                return;
-            }
-            if wide {
-                let side = 280.;
-                let width = ui.available_width() - side - page_kit::GAP;
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = page_kit::GAP;
-                    ui.allocate_ui_with_layout(
-                        vec2(side, 0.),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_width(side);
-                            sources_panel(a, ui, &mut actions);
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        vec2(width, 0.),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_width(width);
-                            content(a, ui, &mut actions);
-                        },
-                    );
-                });
-            } else {
-                if !focused {
-                    source_chips(a, ui, &mut actions);
-                    ui.add_space(10.);
-                }
-                content(a, ui, &mut actions);
-            }
+    let view = &a.feed_view;
+    // Another list starts at its top; the same one keeps its place while a post is read.
+    let place = egui::Id::new((
+        view.visit,
+        view.section,
+        view.stock.clone(),
+        view.health,
+        view.query.trim().to_owned(),
+        a.prefs.feeds.selected.clone(),
+        a.prefs.feeds.filter,
+        a.prefs.feeds.topic.map(|topic| topic.label(false)),
+        a.prefs.feeds.fresh_only,
+    ));
+    let side = 280.;
+    if wide && has_sources && !cards {
+        // Hundreds of sources: the list and the posts each scroll on their own.
+        let width = ui.available_width() - side - page_kit::GAP;
+        let height = ui.available_height();
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = page_kit::GAP;
+            ui.allocate_ui_with_layout(vec2(side, height), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(side);
+                sources_panel(a, ui, true, &mut actions);
+            });
+            ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(width);
+                content(a, ui, Some(place), &mut actions);
+            });
         });
+    } else {
+        let output = egui::ScrollArea::vertical()
+            .id_salt(("feeds-scroll", place))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if cards {
+                    above_lists(a, ui, has_sources, &mut actions);
+                }
+                if !has_sources {
+                    return;
+                }
+                if wide {
+                    let width = ui.available_width() - side - page_kit::GAP;
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = page_kit::GAP;
+                        ui.allocate_ui_with_layout(
+                            vec2(side, 0.),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.set_width(side);
+                                sources_panel(a, ui, false, &mut actions);
+                            },
+                        );
+                        ui.allocate_ui_with_layout(
+                            vec2(width, 0.),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.set_width(width);
+                                content(a, ui, None, &mut actions);
+                            },
+                        );
+                    });
+                } else {
+                    // A search or the sources to look after take the room of the chips.
+                    if !a.feed_view.health && a.feed_view.query.trim().is_empty() {
+                        source_chips(a, ui, &mut actions);
+                        ui.add_space(10.);
+                    }
+                    content(a, ui, None, &mut actions);
+                }
+            });
+        page_kit::settle_scroll(&ctx, &output);
+    }
     for action in actions {
         apply(a, &ctx, action);
     }
+}
+
+/// The rows of a panel, scrolled on their own when the panel has a height to keep to.
+fn rows<R>(
+    ui: &mut egui::Ui,
+    salt: Option<egui::Id>,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let Some(salt) = salt else {
+        return contents(ui);
+    };
+    // The bar runs in the panel's margin, clear of the rows.
+    let gutter = 12.;
+    let area = ui.available_rect_before_wrap();
+    let mut wider = area;
+    wider.max.x += gutter;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(wider));
+    let output = egui::ScrollArea::vertical()
+        .id_salt(salt)
+        .auto_shrink([false, true])
+        .show(&mut child, |ui| {
+            ui.set_width(area.width());
+            contents(ui)
+        });
+    let used = Rect::from_min_size(area.min, vec2(area.width(), output.inner_rect.height()));
+    ui.advance_cursor_after_rect(used);
+    page_kit::settle_scroll(ui.ctx(), &output);
+    output.inner
+}
+
+/// The post open in the reader: from its source's posts, else the copy kept to read later.
+fn open_post(a: &Atlas) -> Option<(Source, Post)> {
+    let (key, id) = a.feed_view.reader.as_ref()?;
+    find_post(a, key, id)
+}
+
+fn find_post(a: &Atlas, key: &str, id: &str) -> Option<(Source, Post)> {
+    let kept = a.prefs.feeds.kept(key, id);
+    let source = a
+        .prefs
+        .feeds
+        .sources
+        .iter()
+        .find(|source| source.key() == key)
+        .or(kept.map(|kept| &kept.source))?;
+    let cached = a
+        .feeds
+        .feeds
+        .get(key)
+        .and_then(|feed| feed.posts.iter().find(|post| post.id == id));
+    let mut post = cached.or(kept.map(|kept| &kept.post))?.clone();
+    if post.body.is_none() {
+        post.body = a
+            .feeds
+            .bodies
+            .get(&(key.to_owned(), id.to_owned()))
+            .cloned();
+    }
+    Some((source.clone(), post))
 }
 
 /// Whether the feed page is the one on screen.
@@ -594,7 +827,7 @@ pub(crate) fn find(a: &mut Atlas) -> bool {
 }
 
 /// Reading keys as in other feed readers: J the next post, K the one before, V the original
-/// in the browser, Esc back to the list. Typing in a box, an open menu or a dialog keeps them.
+/// in the browser, S read later, Esc back to the list. Typing in a box, an open menu or a dialog keeps them.
 pub(crate) fn keys(a: &mut Atlas, ctx: &egui::Context) {
     if !on_page(a)
         // An open 읽기 설정 or 더보기 takes Esc first.
@@ -609,11 +842,12 @@ pub(crate) fn keys(a: &mut Atlas, ctx: &egui::Context) {
         return;
     }
     let plain = egui::Modifiers::NONE;
-    let (next, previous, original, escape) = ctx.input_mut(|input| {
+    let (next, previous, original, later, escape) = ctx.input_mut(|input| {
         (
             input.consume_key(plain, egui::Key::J),
             input.consume_key(plain, egui::Key::K),
             input.consume_key(plain, egui::Key::V),
+            input.consume_key(plain, egui::Key::S),
             (a.feed_view.reader.is_some() || a.feed_view.health)
                 && input.consume_key(plain, egui::Key::Escape),
         )
@@ -627,18 +861,23 @@ pub(crate) fn keys(a: &mut Atlas, ctx: &egui::Context) {
         apply(a, ctx, Action::Step(next));
     }
     if original {
-        let url = a.feed_view.reader.as_ref().and_then(|(key, id)| {
-            let feed = a.feeds.feeds.get(key)?;
-            Some(feed.posts.iter().find(|post| post.id == *id)?.url.clone())
-        });
+        let url = open_post(a).map(|(_, post)| post.url);
         if let Some(url) = url {
             apply(a, ctx, Action::Url(url));
         }
+    }
+    if let Some((key, id)) = a.feed_view.reader.clone().filter(|_| later) {
+        apply(a, ctx, Action::Later(key, id));
     }
 }
 
 /// Records that the posts now on screen were seen, keeping this visit's "새 글" marks.
 fn mark_seen(a: &mut Atlas) {
+    // A shelf shows only some of a source's posts, so the others stay new.
+    let section = a.feed_view.section;
+    if matches!(section, Section::Mine | Section::Saved) {
+        return;
+    }
     let filter = a.prefs.feeds.filter;
     let topic = a.prefs.feeds.topic;
     let selected = a.prefs.feeds.selected.clone();
@@ -647,7 +886,7 @@ fn mark_seen(a: &mut Atlas) {
         let key = source.key();
         let shown = match &selected {
             Some(selected) => *selected == key,
-            None => visible(source, filter, topic),
+            None => visible(source, filter, topic) && (section != Section::Pinned || source.pinned),
         };
         let Some(feed) = a.feeds.feeds.get(&key).filter(|_| shown) else {
             continue;
@@ -674,7 +913,11 @@ fn shown_sources(a: &Atlas) -> Vec<usize> {
         }
     }
     (0..prefs.sources.len())
-        .filter(|index| visible(&prefs.sources[*index], prefs.filter, prefs.topic))
+        .filter(|index| {
+            let source = &prefs.sources[*index];
+            visible(source, prefs.filter, prefs.topic)
+                && (a.feed_view.section != Section::Pinned || source.pinned)
+        })
         .collect()
 }
 
@@ -690,7 +933,14 @@ fn sort_posts(a: &mut Atlas, ctx: &egui::Context) {
         topic: prefs.topic,
         selected: prefs.selected.clone(),
         query: a.feed_view.query.trim().to_owned(),
-        fresh: prefs.fresh_only,
+        fresh: prefs.fresh_only && a.feed_view.section != Section::Saved,
+        section: a.feed_view.section,
+        stock: a.feed_view.stock.clone(),
+        mentions: if a.feed_view.section == Section::Mine {
+            a.feed_view.mentions.version
+        } else {
+            0
+        },
     };
     if let Some(order) = &a.feed_view.order {
         // "더 보기" past the sorted posts needs a longer list.
@@ -700,6 +950,7 @@ fn sort_posts(a: &mut Atlas, ctx: &egui::Context) {
         }
         let only_posts = OrderKey {
             generation: key.generation,
+            mentions: key.mentions,
             ..order.key.clone()
         } == key;
         let wait = RESORT.saturating_sub(order.at.elapsed());
@@ -709,19 +960,45 @@ fn sort_posts(a: &mut Atlas, ctx: &egui::Context) {
         }
     }
     let words = crate::feeds::search_words(&key.query);
+    if key.section == Section::Saved {
+        a.feed_view.order = Some(kept_order(a, key, &words));
+        return;
+    }
+    let mine = (key.section == Section::Mine).then_some(&a.feed_view.mentions);
+    let stock = key.stock.as_ref().and_then(|id| {
+        let names = &a.feed_view.mentions.names.stocks;
+        names.iter().position(|(known, _)| known == id)
+    });
+    let mut sources = Vec::new();
     let mut feeds = Vec::new();
-    // (newest first, source, slot, post): the time as a number keeps the entries small.
+    // (newest first, source, slot, post), both numbered alike: the time as a number keeps the entries small.
     let mut entries: Vec<(std::cmp::Reverse<i64>, u32, u32, u32)> = Vec::new();
     for index in shown_sources(a) {
         let source = &prefs.sources[index];
-        let Some(feed) = a.feeds.feeds.get(&source.key()) else {
+        let source_key = source.key();
+        let Some(feed) = a.feeds.feeds.get(&source_key) else {
             continue;
         };
+        let hits = mine.map(|mentions| mentions.of(&source_key));
         // Only posts after this visit's mark, when the list shows new posts alone.
         let since = key.fresh.then(|| mark(a, source));
         if since == Some(None) {
             continue;
         }
+        let read = prefs.read.get(&source_key).filter(|_| key.fresh);
+        let named = |post: usize| {
+            // Posts downloaded a moment ago wait for the next look at their names.
+            hits.is_none_or(|hits| {
+                hits.is_some_and(|(known, hits)| {
+                    std::sync::Arc::ptr_eq(known, feed)
+                        && hits
+                            .binary_search_by_key(&(post as u32), |(index, _)| *index)
+                            .is_ok_and(|at| {
+                                stock.is_none_or(|stock| hits[at].1.contains(&(stock as u16)))
+                            })
+                })
+            })
+        };
         let slot = feeds.len() as u32;
         let before = entries.len();
         let name = source.name();
@@ -729,19 +1006,22 @@ fn sort_posts(a: &mut Atlas, ctx: &egui::Context) {
             feed.posts
                 .iter()
                 .enumerate()
-                .filter(|(_, item)| {
-                    since
-                        .flatten()
-                        .is_none_or(|mark| item.time.is_some_and(|time| time > mark))
+                .filter(|(post, item)| {
+                    named(*post)
+                        && read.is_none_or(|read| !read.contains(&item.id))
+                        && since
+                            .flatten()
+                            .is_none_or(|mark| item.time.is_some_and(|time| time > mark))
                         && item.matches(name, &words)
                 })
                 .map(|(post, item)| {
                     let time = item.time.map_or(i64::MIN, |time| time.timestamp_millis());
-                    (std::cmp::Reverse(time), index as u32, slot, post as u32)
+                    (std::cmp::Reverse(time), slot, slot, post as u32)
                 }),
         );
         if entries.len() > before {
             feeds.push(std::sync::Arc::clone(feed));
+            sources.push(source.clone());
         }
     }
     // Only the posts the list can show are put in order; the rest are only counted.
@@ -755,6 +1035,7 @@ fn sort_posts(a: &mut Atlas, ctx: &egui::Context) {
     a.feed_view.order = Some(Order {
         key,
         at: std::time::Instant::now(),
+        sources,
         feeds,
         entries: entries
             .into_iter()
@@ -762,6 +1043,39 @@ fn sort_posts(a: &mut Atlas, ctx: &egui::Context) {
             .collect(),
         total,
     });
+}
+
+/// The posts kept to read later that the filters let through, latest kept first.
+fn kept_order(a: &Atlas, key: OrderKey, words: &[String]) -> Order {
+    let mut sources = Vec::new();
+    let mut posts = Vec::new();
+    for kept in &a.prefs.feeds.saved {
+        // A followed source shows the name and topic it has now.
+        let known = kept.source.key();
+        let source = a
+            .prefs
+            .feeds
+            .sources
+            .iter()
+            .find(|source| source.key() == known)
+            .unwrap_or(&kept.source);
+        if visible(source, key.filter, key.topic) && kept.post.matches(source.name(), words) {
+            sources.push(source.clone());
+            posts.push(kept.post.clone());
+        }
+    }
+    let total = posts.len();
+    Order {
+        key,
+        at: std::time::Instant::now(),
+        sources,
+        feeds: vec![std::sync::Arc::new(crate::feeds::Feed {
+            posts,
+            ..Default::default()
+        })],
+        entries: (0..total).map(|index| (index, 0, index)).collect(),
+        total,
+    }
 }
 
 /// The address as it is written back into the form, after its topic when the list chose one.
@@ -1528,13 +1842,7 @@ fn linked_status(
 }
 
 /// The cards, the remove confirmation and the filter, in that order above the lists.
-fn above_lists(
-    a: &mut Atlas,
-    ui: &mut egui::Ui,
-    has_sources: bool,
-    filters: bool,
-    actions: &mut Vec<Action>,
-) {
+fn above_lists(a: &mut Atlas, ui: &mut egui::Ui, has_sources: bool, actions: &mut Vec<Action>) {
     if a.feed_view.link || a.feed_link.busy() {
         link_card(a, ui, actions);
         ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
@@ -1571,10 +1879,8 @@ fn above_lists(
             confirm_remove(a, ui, &key, actions);
             ui.add_space(page_kit::GAP - ui.spacing().item_spacing.y);
         }
-        if filters {
-            filter_bar(a, ui, actions);
-            ui.add_space(10.);
-        }
+        filter_bar(a, ui, actions);
+        ui.add_space(10.);
     }
 }
 
@@ -1736,7 +2042,12 @@ fn filter_bar(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                     format!("Checked {}", ago(time, en))
                 } else {
                     format!("{} 확인", ago(time, en))
-                });
+                })
+                .on_hover_text(t(
+                    en,
+                    "앱이 열려 있는 동안 30분마다 새 글을 확인합니다.",
+                    "New posts are checked every 30 minutes while the app is open.",
+                ));
             }
         });
     });
@@ -1744,17 +2055,68 @@ fn filter_bar(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     topic_tabs(a, ui, actions);
 }
 
-fn sources_panel(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+/// Followed sources before the list gets a search box of its own.
+const FIND_FROM: usize = 12;
+/// Past this many sources the wide list starts with its topics folded.
+const OPEN_ROWS: usize = 40;
+
+/// The shelves above the subscriptions, each with its new posts: those with something in them.
+fn shelves(a: &Atlas) -> Vec<(Section, usize)> {
+    let prefs = &a.prefs.feeds;
+    let mut out = Vec::new();
+    if !a.feed_view.mentions.names.stocks.is_empty() {
+        out.push((Section::Mine, new_mentions(a)));
+    }
+    out.push((Section::Saved, 0));
+    if prefs.sources.iter().any(|source| source.pinned) {
+        let unread = prefs
+            .sources
+            .iter()
+            .filter(|s| s.pinned && visible(s, prefs.filter, prefs.topic))
+            .map(|s| new_posts(a, s))
+            .sum();
+        out.push((Section::Pinned, unread));
+    }
+    out
+}
+
+fn shelf_hint(section: Section, en: bool) -> &'static str {
+    match section {
+        Section::Mine => t(
+            en,
+            "관심 · 보유 종목의 이름이나 종목 코드가 나온 글입니다. 이 PC에서 찾습니다.",
+            "Posts naming a stock on your watchlist or holdings, found on this computer.",
+        ),
+        Section::Saved => t(
+            en,
+            "책갈피를 누른 글입니다. 구독을 해제해도 남습니다.",
+            "Posts you bookmarked. They stay even after unfollowing.",
+        ),
+        _ => t(
+            en,
+            "즐겨찾기한 구독의 글만 봅니다.",
+            "Posts of your favourite sources only.",
+        ),
+    }
+}
+
+fn sources_panel(a: &Atlas, ui: &mut egui::Ui, own: bool, actions: &mut Vec<Action>) {
     let en = a.prefs.english;
     let filter = a.prefs.feeds.filter;
     let topic = a.prefs.feeds.topic;
-    let visible: Vec<&Source> = a
+    let view = &a.feed_view;
+    let mut visible: Vec<&Source> = a
         .prefs
         .feeds
         .sources
         .iter()
         .filter(|s| visible(s, filter, topic))
         .collect();
+    match a.prefs.feeds.order {
+        1 => visible.sort_by_cached_key(|s| std::cmp::Reverse(new_posts(a, s))),
+        2 => visible.sort_by_cached_key(|s| s.name().to_lowercase()),
+        _ => {}
+    }
     let count = visible.len().to_string();
     let troubles = troubled(a).len();
     let mut menu_actions = Vec::new();
@@ -1764,7 +2126,13 @@ fn sources_panel(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         Some(&count),
         |ui| {
             let menu = ui.menu_button("⋯", |ui| {
-                list_menu(ui, en, topic.is_none(), &mut menu_actions);
+                list_menu(
+                    ui,
+                    en,
+                    topic.is_none(),
+                    a.prefs.feeds.order,
+                    &mut menu_actions,
+                );
             });
             crate::ui_audit::mark_scrolled(
                 ui,
@@ -1788,13 +2156,14 @@ fn sources_panel(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                 (None, 2) => t(en, "모든 블로그의 글", "All blog posts").to_owned(),
                 (None, _) => t(en, "모든 글", "All posts").to_owned(),
             };
-            let health = a.feed_view.health;
+            let health = view.health;
+            let top = a.prefs.feeds.selected.is_none() && !health;
             if source_row(
                 ui,
                 None,
                 &all,
                 "",
-                a.prefs.feeds.selected.is_none() && !health,
+                top && view.section == Section::All,
                 unread,
                 None,
                 false,
@@ -1802,6 +2171,23 @@ fn sources_panel(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
             .clicked()
             {
                 actions.push(Action::Select(None));
+            }
+            for (section, unread) in shelves(a) {
+                let on = top && view.section == section;
+                let row = shelf_row(ui, section, section.label(en), on, unread);
+                let kept = a.prefs.feeds.saved.len();
+                if section == Section::Saved && kept > 0 {
+                    ui.painter().text(
+                        row.rect.right_center() - vec2(8., 0.),
+                        egui::Align2::RIGHT_CENTER,
+                        kept,
+                        egui::FontId::proportional(12.),
+                        ui.visuals().weak_text_color(),
+                    );
+                }
+                if row.on_hover_text(shelf_hint(section, en)).clicked() {
+                    actions.push(Action::Section(section));
+                }
             }
             if troubles > 0 || health {
                 let label = if en {
@@ -1827,49 +2213,239 @@ fn sources_panel(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                     actions.push(Action::Health(!health));
                 }
             }
-            if visible.is_empty() {
-                ui.add_space(6.);
-                ui.weak(if topic.is_some() {
-                    t(
-                        en,
-                        "이 분류에 구독이 없습니다.",
-                        "Nothing followed under this topic.",
-                    )
-                } else {
-                    t(
-                        en,
-                        "이 종류의 구독이 없습니다.",
-                        "Nothing followed here yet.",
-                    )
-                });
-            }
-            if topic.is_some() {
-                for source in visible {
-                    page_kit::rule(ui);
-                    source_entry(a, ui, source, actions);
+            let finding = find_box(a, ui, visible.len(), actions);
+            let salt = own.then(|| egui::Id::new(("feeds-sources", view.visit, filter, &finding)));
+            rows(ui, salt, |ui| {
+                if visible.is_empty() {
+                    ui.add_space(6.);
+                    ui.weak(if topic.is_some() {
+                        t(
+                            en,
+                            "이 분류에 구독이 없습니다.",
+                            "Nothing followed under this topic.",
+                        )
+                    } else {
+                        t(
+                            en,
+                            "이 종류의 구독이 없습니다.",
+                            "Nothing followed here yet.",
+                        )
+                    });
+                    return;
                 }
-                return;
-            }
-            // With every topic shown, each topic's sources sit under its own heading.
-            for (group, members) in topic_groups(&visible) {
-                let folded = a.feed_view.folded.contains(&group);
-                ui.add_space(8.);
-                if topic_heading(a, ui, group, &members, folded, actions) {
-                    continue;
+                // Sources found by name, or those of one topic, need no headings.
+                if !finding.is_empty() || topic.is_some() {
+                    let found: Vec<&Source> = visible
+                        .into_iter()
+                        .filter(|source| named(source, &finding))
+                        .collect();
+                    if found.is_empty() {
+                        ui.add_space(6.);
+                        ui.weak(t(
+                            en,
+                            "이름이나 주소가 맞는 구독이 없습니다.",
+                            "No source has that name or address.",
+                        ));
+                    }
+                    for source in found {
+                        page_kit::rule(ui);
+                        source_entry(a, ui, source, actions);
+                    }
+                    return;
                 }
-                for source in members {
-                    page_kit::rule(ui);
-                    source_entry(a, ui, source, actions);
+                let pinned: Vec<&Source> = visible.iter().copied().filter(|s| s.pinned).collect();
+                if !pinned.is_empty() {
+                    ui.add_space(8.);
+                    let unread = pinned.iter().map(|s| new_posts(a, s)).sum();
+                    let label = t(en, "즐겨찾기한 구독", "Favourite sources");
+                    if group_header(ui, label, pinned.len(), unread, view.pinned_folded).clicked() {
+                        actions.push(Action::FoldPinned);
+                    }
+                    if !view.pinned_folded {
+                        for source in pinned {
+                            page_kit::rule(ui);
+                            source_entry(a, ui, source, actions);
+                        }
+                    }
                 }
-            }
+                // With every topic shown, each topic's sources sit under its own heading.
+                let many = many_sources(a);
+                for (group, members) in topic_groups(&visible) {
+                    let folded = view.folded.contains(&group) != many;
+                    ui.add_space(8.);
+                    if topic_heading(a, ui, group, &members, folded, actions) {
+                        continue;
+                    }
+                    for source in members {
+                        page_kit::rule(ui);
+                        source_entry(a, ui, source, actions);
+                    }
+                }
+            });
         },
     );
     actions.extend(menu_actions);
 }
 
+/// Whether there are so many sources that the wide list starts folded.
+fn many_sources(a: &Atlas) -> bool {
+    a.prefs.feeds.sources.len() > OPEN_ROWS
+}
+
+/// Whether a source's name or address holds the words typed over the list.
+fn named(source: &Source, words: &str) -> bool {
+    let (name, address) = (source.name().to_lowercase(), source.address());
+    words
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| name.contains(word) || address.contains(word))
+}
+
+/// The box that finds a source among many. Returns what is typed in it.
+fn find_box(a: &Atlas, ui: &mut egui::Ui, count: usize, actions: &mut Vec<Action>) -> String {
+    let mut words = a.feed_view.find_source.clone();
+    if count <= FIND_FROM && words.is_empty() {
+        return words;
+    }
+    ui.add_space(6.);
+    ui.horizontal(|ui| {
+        let hint = t(a.prefs.english, "구독 찾기", "Find a source");
+        let id = egui::Id::new("feed-source-search");
+        let field = page_kit::search(ui, &mut words, hint, id, 24.);
+        crate::ui_audit::mark_scrolled(ui, &field, "feed-source-search", "text_input");
+        if field.changed() {
+            actions.push(Action::FindSource(words.clone()));
+        }
+    });
+    words.trim().to_owned()
+}
+
+/// One of the shelves over the subscriptions, with its own mark.
+fn shelf_row(
+    ui: &mut egui::Ui,
+    section: Section,
+    name: &str,
+    selected: bool,
+    unread: usize,
+) -> egui::Response {
+    let row = source_row(ui, None, name, "", selected, unread, None, false);
+    let center = pos2(row.rect.left() + 19., row.rect.center().y);
+    let visuals = ui.visuals();
+    let ink = if selected {
+        visuals.hyperlink_color
+    } else {
+        visuals.weak_text_color()
+    };
+    shelf_mark(ui.painter(), section, center, ink);
+    row
+}
+
+/// A bookmark, a star or a rising line, painted: the bundled fonts draw them unevenly.
+fn shelf_mark(painter: &egui::Painter, section: Section, center: egui::Pos2, ink: egui::Color32) {
+    let stroke = Stroke::new(1.5_f32, ink);
+    match section {
+        Section::Saved => bookmark(painter, center, 6., ink, false),
+        Section::Pinned => star(painter, center, 7., ink, false),
+        _ => {
+            painter.line(
+                vec![
+                    center + vec2(-7., 4.),
+                    center + vec2(-2., -1.),
+                    center + vec2(1.5, 2.),
+                    center + vec2(7., -4.),
+                ],
+                stroke,
+            );
+        }
+    }
+}
+
+fn bookmark(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    half: f32,
+    ink: egui::Color32,
+    full: bool,
+) {
+    let wide = half * 0.75;
+    let corner = |x: f32, y: f32| center + vec2(x * wide, y * half);
+    if full {
+        for side in [-1., 1.] {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    corner(0., -1.),
+                    corner(side, -1.),
+                    corner(side, 1.),
+                    corner(0., 0.35),
+                ],
+                ink,
+                Stroke::NONE,
+            ));
+        }
+    }
+    painter.add(egui::Shape::closed_line(
+        vec![
+            corner(-1., -1.),
+            corner(1., -1.),
+            corner(1., 1.),
+            corner(0., 0.35),
+            corner(-1., 1.),
+        ],
+        Stroke::new(1.4_f32, ink),
+    ));
+}
+
+fn star(painter: &egui::Painter, center: egui::Pos2, size: f32, ink: egui::Color32, full: bool) {
+    let point = |index: usize| {
+        let angle = std::f32::consts::PI * (index as f32 / 5. - 0.5);
+        let reach = if index.is_multiple_of(2) {
+            size
+        } else {
+            size * 0.45
+        };
+        center + vec2(angle.cos(), angle.sin()) * reach
+    };
+    if full {
+        // Five points and the middle, each convex.
+        for tip in 0..5 {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    center,
+                    point((tip * 2 + 9) % 10),
+                    point(tip * 2),
+                    point(tip * 2 + 1),
+                ],
+                ink,
+                Stroke::NONE,
+            ));
+        }
+    }
+    painter.add(egui::Shape::closed_line(
+        (0..10).map(point).collect(),
+        Stroke::new(1.3_f32, ink),
+    ));
+}
+
 /// The subscription list's menu: save it as a file, fold or unfold every topic.
-fn list_menu(ui: &mut egui::Ui, en: bool, grouped: bool, actions: &mut Vec<Action>) {
+fn list_menu(ui: &mut egui::Ui, en: bool, grouped: bool, order: u32, actions: &mut Vec<Action>) {
     ui.set_min_width(200.);
+    for (index, label) in [
+        t(en, "추가한 순서로", "In the order added"),
+        t(en, "새 글 많은 순으로", "Most new posts first"),
+        t(en, "이름순으로", "By name"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let index = index as u32;
+        let item = ui.selectable_label(order == index, label);
+        crate::ui_audit::mark_scrolled(ui, &item, label, "menu_item");
+        if item.clicked() {
+            actions.push(Action::Arrange(index));
+            ui.close_menu();
+        }
+    }
+    ui.separator();
     let export = t(en, "구독 목록 파일로 저장…", "Save the list as a file…");
     let item = ui.button(export).on_hover_text(t(
         en,
@@ -2062,6 +2638,17 @@ fn source_menu(ui: &mut egui::Ui, source: &Source, en: bool, actions: &mut Vec<A
         format!("분류: {}", topic_of(source).label(en))
     };
     ui.menu_button(label, |ui| topic_choices(ui, source, en, actions));
+    let pin = if source.pinned {
+        t(en, "즐겨찾기에서 빼기", "Remove from favourites")
+    } else {
+        t(en, "즐겨찾기에 추가", "Add to favourites")
+    };
+    let item = ui.button(pin);
+    crate::ui_audit::mark_scrolled(ui, &item, pin, "menu_item");
+    if item.clicked() {
+        actions.push(Action::Pin(source.key()));
+        ui.close_menu();
+    }
     if ui.button(t(en, "구독 해제…", "Unfollow…")).clicked() {
         actions.push(Action::AskRemove(source.key()));
         ui.close_menu();
@@ -2157,6 +2744,10 @@ fn source_row(
     child.spacing_mut().item_spacing.x = 10.;
     match source {
         Some(source) => tile(&mut child, source, 30.),
+        // The shelves put their own mark here.
+        None if Section::shelf(name) => {
+            child.allocate_exact_size(vec2(30., 22.), Sense::hover());
+        }
         None => {
             let (dot, _) = child.allocate_exact_size(vec2(30., 22.), Sense::hover());
             let ink = visuals.weak_text_color();
@@ -2216,7 +2807,8 @@ fn source_row(
 
 /// Chips shown in a narrow window before the rest are summed up.
 const CHIPS: usize = 40;
-/// Past this many sources, a narrow window's topic headings start folded.
+/// Up to this many sources, a narrow window lists every one; past it, those of a topic, those
+/// found by name, and the one picked.
 const OPEN_CHIPS: usize = 12;
 
 /// Narrow windows: the sources become a wrapping row of chips.
@@ -2261,10 +2853,34 @@ fn source_chips(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     let health = a.feed_view.health;
     let troubles = troubled(a).len();
     ui.horizontal_wrapped(|ui| {
-        let all = ui.selectable_label(selected.is_none() && !health, t(en, "모든 글", "All posts"));
+        let section = a.feed_view.section;
+        let top = selected.is_none() && !health;
+        let all = ui.selectable_label(
+            top && section == Section::All,
+            t(en, "모든 글", "All posts"),
+        );
         crate::ui_audit::mark_scrolled(ui, &all, t(en, "모든 글", "All posts"), "tab");
         if all.clicked() {
             actions.push(Action::Select(None));
+        }
+        for (shelf, unread) in shelves(a) {
+            let count = if shelf == Section::Saved {
+                a.prefs.feeds.saved.len()
+            } else {
+                unread
+            };
+            let label = if count > 0 {
+                format!("{} · {count}", shelf.label(en))
+            } else {
+                shelf.label(en).to_owned()
+            };
+            let chip = ui
+                .selectable_label(top && section == shelf, label)
+                .on_hover_text(shelf_hint(shelf, en));
+            crate::ui_audit::mark_scrolled(ui, &chip, shelf.label(en), "tab");
+            if chip.clicked() {
+                actions.push(Action::Section(shelf));
+            }
         }
         if troubles > 0 || health {
             let label = if en {
@@ -2283,36 +2899,28 @@ fn source_chips(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                 actions.push(Action::Health(!health));
             }
         }
-        if topic.is_none() {
-            return;
-        }
-        for source in &shown {
-            if room(source) {
-                chip(ui, source, actions);
-            } else {
-                left_out += 1;
-            }
-        }
     });
-    if topic.is_none() {
-        // Each topic's chips sit under its heading. With many sources the headings start folded,
-        // so the posts stay in reach.
-        let many = shown.len() > OPEN_CHIPS;
-        for (group, members) in topic_groups(&shown) {
-            let folded = a.feed_view.folded.contains(&group) != many;
-            if topic_heading(a, ui, group, &members, folded, actions) {
-                continue;
-            }
-            ui.horizontal_wrapped(|ui| {
-                for source in members {
-                    if room(source) {
-                        chip(ui, source, actions);
-                    } else {
-                        left_out += 1;
-                    }
+    let finding = find_box(a, ui, shown.len(), actions);
+    // Many sources of every topic stay behind the topic tabs and the search box, so the posts
+    // start near the top.
+    // The shelves gather posts of every source, so their lists come without the sources.
+    let shelf = a.feed_view.section != Section::All && selected.is_none();
+    if !finding.is_empty()
+        || !shelf && (topic.is_some() || selected.is_some() || shown.len() <= OPEN_CHIPS)
+    {
+        let every = finding.is_empty() && topic.is_none() && shown.len() > OPEN_CHIPS;
+        ui.horizontal_wrapped(|ui| {
+            for source in shown.iter().filter(|source| named(source, &finding)) {
+                if every && selected != Some(source.key().as_str()) {
+                    continue;
                 }
-            });
-        }
+                if room(source) {
+                    chip(ui, source, actions);
+                } else {
+                    left_out += 1;
+                }
+            }
+        });
     }
     if left_out > 0 {
         ui.weak(if en {
@@ -2323,47 +2931,19 @@ fn source_chips(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
     }
 }
 
-/// The post list, or the open post.
-fn content(a: &mut Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
-    if let Some((key, id)) = a.feed_view.reader.clone() {
-        let found = a
-            .prefs
-            .feeds
-            .sources
-            .iter()
-            .find(|s| s.key() == key)
-            .cloned()
-            .zip(
-                a.feeds
-                    .feeds
-                    .get(&key)
-                    .and_then(|feed| feed.posts.iter().find(|p| p.id == id))
-                    .cloned(),
-            );
-        if let Some((source, post)) = found {
-            let task = (key.clone(), id.clone());
-            if source.platform == Platform::Naver
-                && post.body.is_none()
-                && !a.feeds.reading.contains(&task)
-                && !a.feeds.body_errors.contains_key(&task)
-            {
-                a.feeds.read_body(ui.ctx(), &source, &id);
-            }
-            reader(a, ui, &source, &post, actions);
-            return;
-        }
-        actions.push(Action::Close);
-    }
+/// The post list, or the sources to look after. `own` names the scroll area its rows get
+/// when the panel keeps to the window's height.
+fn content(a: &Atlas, ui: &mut egui::Ui, own: Option<egui::Id>, actions: &mut Vec<Action>) {
     if a.feed_view.health {
-        health(a, ui, actions);
-        return;
+        health(a, ui, own, actions);
+    } else {
+        posts(a, ui, own, actions);
     }
-    posts(a, ui, actions);
 }
 
 /// Sources that may need looking after, by trouble: unfollow a whole group after one
 /// confirmation, or each on its own. Failed downloads are only retried, as they often pass.
-fn health(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+fn health(a: &Atlas, ui: &mut egui::Ui, own: Option<egui::Id>, actions: &mut Vec<Action>) {
     let en = a.prefs.english;
     let found = troubled(a);
     let count = found.len().to_string();
@@ -2399,22 +2979,24 @@ fn health(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                 ui.add_space(6.);
                 return;
             }
-            for trouble in Trouble::ALL {
-                let members: Vec<&Source> = found
-                    .iter()
-                    .filter(|(kind, _)| *kind == trouble)
-                    .map(|(_, source)| *source)
-                    .collect();
-                if members.is_empty() {
-                    continue;
+            rows(ui, own, |ui| {
+                for trouble in Trouble::ALL {
+                    let members: Vec<&Source> = found
+                        .iter()
+                        .filter(|(kind, _)| *kind == trouble)
+                        .map(|(_, source)| *source)
+                        .collect();
+                    if members.is_empty() {
+                        continue;
+                    }
+                    ui.add_space(10.);
+                    trouble_heading(a, ui, trouble, members.len(), actions);
+                    for source in members {
+                        page_kit::rule(ui);
+                        trouble_row(a, ui, source, actions);
+                    }
                 }
-                ui.add_space(10.);
-                trouble_heading(a, ui, trouble, members.len(), actions);
-                for source in members {
-                    page_kit::rule(ui);
-                    trouble_row(a, ui, source, actions);
-                }
-            }
+            });
         },
     );
     if close {
@@ -2537,9 +3119,174 @@ fn trouble_row(a: &Atlas, ui: &mut egui::Ui, source: &Source, actions: &mut Vec<
     });
 }
 
-fn posts(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+/// The name of the list on screen, for its title.
+fn list_title(a: &Atlas, selected: Option<&Source>, en: bool) -> String {
+    if let Some(source) = selected {
+        return source.name().to_owned();
+    }
+    let section = a.feed_view.section;
+    match (section, a.prefs.feeds.topic) {
+        (Section::All, Some(topic)) if en => format!("Latest in {}", topic.label(en)),
+        (Section::All, Some(topic)) => format!("{} 최근 글", topic.label(en)),
+        (Section::All, None) => match a.prefs.feeds.filter {
+            1 => t(en, "텔레그램 채널의 최근 글", "Latest from channels"),
+            2 => t(en, "네이버 블로그의 최근 글", "Latest from blogs"),
+            _ => t(en, "최근 글", "Latest posts"),
+        }
+        .to_owned(),
+        (_, Some(topic)) => format!("{} · {}", section.label(en), topic.label(en)),
+        (Section::Pinned, None) => t(en, "즐겨찾기 구독의 글", "Latest from favourites").to_owned(),
+        (_, None) => section.label(en).to_owned(),
+    }
+}
+
+/// Why the list is empty: a short title and what to do about it.
+fn nothing(a: &Atlas, ui: &mut egui::Ui, sources: &[&Source], actions: &mut Vec<Action>) {
     let en = a.prefs.english;
-    let filter = a.prefs.feeds.filter;
+    let query = a.feed_view.query.trim();
+    let section = a.feed_view.section;
+    let loading = sources.iter().any(|s| a.feeds.loading.contains(&s.key()));
+    let say = |ui: &mut egui::Ui, title: &str, note: &str| page_kit::list_empty(ui, title, note);
+    if a.prefs.feeds.fresh_only && section != Section::Saved {
+        let title = match (query.is_empty(), en) {
+            (true, false) => "이번에 들어온 뒤로 새 글이 없습니다.".to_owned(),
+            (true, true) => "Nothing new since this visit began.".to_owned(),
+            (false, false) => format!("새 글 중에 ‘{query}’이(가) 들어간 글이 없습니다."),
+            (false, true) => format!("No new post mentions “{query}”."),
+        };
+        say(ui, &title, "");
+        let label = t(en, "모든 글 보기", "Show all posts");
+        let all = ui.link(label);
+        crate::ui_audit::mark_scrolled(ui, &all, label, "link");
+        if all.clicked() {
+            actions.push(Action::FreshOnly(false));
+        }
+    } else if !query.is_empty() {
+        let title = if en {
+            format!("No downloaded post mentions “{query}”.")
+        } else {
+            format!("‘{query}’이(가) 들어간 글이 없습니다.")
+        };
+        say(
+            ui,
+            &title,
+            t(
+                en,
+                "받아 둔 글에서만 찾습니다.",
+                "Only posts already fetched are searched.",
+            ),
+        );
+    } else if section == Section::Saved {
+        say(
+            ui,
+            t(
+                en,
+                "나중에 읽을 글이 없습니다",
+                "Nothing kept to read later",
+            ),
+            t(
+                en,
+                "글 오른쪽의 책갈피를 누르거나 읽는 중에 S를 누르면 여기에 모입니다.",
+                "Press the bookmark beside a post, or S while reading, to keep it here.",
+            ),
+        );
+    } else if section == Section::Mine {
+        say(
+            ui,
+            t(
+                en,
+                "내 종목이 나온 글이 없습니다",
+                "No post names your stocks",
+            ),
+            t(
+                en,
+                "관심 · 보유 종목의 이름이나 종목 코드가 받아 둔 글에 나오면 여기에 모입니다.",
+                "Posts that name a stock on your watchlist or holdings appear here.",
+            ),
+        );
+    } else if loading {
+        ui.add_space(10.);
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.weak(t(en, "글을 받아 오는 중입니다…", "Fetching posts…"));
+        });
+    } else if sources.is_empty() && a.prefs.feeds.topic.is_some() {
+        // The narrow layout has no source list to say why nothing shows.
+        say(
+            ui,
+            t(
+                en,
+                "이 분류에 구독이 없습니다.",
+                "Nothing followed under this topic.",
+            ),
+            t(
+                en,
+                "위에서 다른 분류나 종류를 고르세요.",
+                "Pick another topic or kind above.",
+            ),
+        );
+    } else {
+        say(
+            ui,
+            t(en, "아직 받은 글이 없습니다", "No posts yet"),
+            t(
+                en,
+                "새 글 확인을 누르거나 잠시 뒤에 다시 열어 보세요.",
+                "Press Check now or come back later.",
+            ),
+        );
+    }
+    ui.add_space(6.);
+}
+
+/// 내 종목 글: the stocks named, most posts first, to narrow the list to one.
+fn stock_tabs(a: &Atlas, ui: &mut egui::Ui, sources: &[&Source], actions: &mut Vec<Action>) {
+    let en = a.prefs.english;
+    let mentions = &a.feed_view.mentions;
+    let mut counts = vec![0_usize; mentions.names.stocks.len()];
+    let mut total = 0;
+    for source in sources {
+        for (_, stocks) in mentions
+            .of(&source.key())
+            .into_iter()
+            .flat_map(|(_, hits)| hits)
+        {
+            total += 1;
+            for stock in stocks {
+                counts[usize::from(*stock)] += 1;
+            }
+        }
+    }
+    let chosen = a.feed_view.stock.as_deref();
+    let mut order: Vec<usize> = (0..counts.len())
+        .filter(|index| {
+            counts[*index] > 0 || chosen == Some(mentions.names.stocks[*index].0.as_str())
+        })
+        .collect();
+    if order.is_empty() {
+        return;
+    }
+    order.sort_by_key(|index| std::cmp::Reverse(counts[*index]));
+    ui.add_space(2.);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6., 6.);
+        let all = t(en, "내 종목 전체", "All my stocks");
+        if page_kit::tab_pill(ui, all, total, chosen.is_none()).clicked() {
+            actions.push(Action::Stock(None));
+        }
+        for index in order {
+            let (id, name) = &mentions.names.stocks[index];
+            let on = chosen == Some(id.as_str());
+            if page_kit::tab_pill(ui, name, counts[index], on).clicked() {
+                actions.push(Action::Stock((!on).then(|| id.clone())));
+            }
+        }
+    });
+}
+
+fn posts(a: &Atlas, ui: &mut egui::Ui, own: Option<egui::Id>, actions: &mut Vec<Action>) {
+    let en = a.prefs.english;
+    let section = a.feed_view.section;
     let all = &a.prefs.feeds.sources;
     let selected = a
         .prefs
@@ -2553,64 +3300,17 @@ fn posts(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         .collect();
     // Sorted once per change in `sort_posts`; only the rows on screen are looked up.
     let sorted = a.feed_view.order.as_ref();
-    let order = sorted.map_or(&[][..], |order| order.entries.as_slice());
-    let kept = sorted.map_or(&[][..], |order| order.feeds.as_slice());
     let total = sorted.map_or(0, |order| order.total);
-    let topic_title;
-    let title = match (selected, a.prefs.feeds.topic) {
-        (Some(source), _) => source.name(),
-        (None, Some(topic)) => {
-            topic_title = if en {
-                format!("Latest in {}", topic.label(en))
-            } else {
-                format!("{} 최근 글", topic.label(en))
-            };
-            topic_title.as_str()
-        }
-        (None, None) => match filter {
-            1 => t(en, "텔레그램 채널의 최근 글", "Latest from channels"),
-            2 => t(en, "네이버 블로그의 최근 글", "Latest from blogs"),
-            _ => t(en, "최근 글", "Latest posts"),
-        },
-    };
-    let count = total.to_string();
-    let mut open_channel = false;
+    let title = list_title(a, selected, en);
+    let count = page_kit::count(total, false, en);
     let mut picked = Vec::new();
     page_kit::list(
         ui,
-        title,
+        &title,
         Some(&count),
         |ui| {
             if let Some(source) = selected {
-                let open = ui.button(match source.platform {
-                    Platform::Telegram => t(en, "채널 열기 ↗", "Open channel ↗"),
-                    Platform::Naver => t(en, "블로그 열기 ↗", "Open blog ↗"),
-                });
-                crate::ui_audit::mark_scrolled(
-                    ui,
-                    &open,
-                    t(en, "채널 열기", "Open channel"),
-                    "button",
-                );
-                open_channel = open.clicked();
-                // The topic sits next to the source's name, so it can be changed where it shows.
-                let label = format!("{} ▼", topic_of(source).label(en));
-                let menu = ui.menu_button(label, |ui| topic_choices(ui, source, en, &mut picked));
-                crate::ui_audit::mark_scrolled(
-                    ui,
-                    &menu.response,
-                    t(en, "분류 바꾸기", "Change topic"),
-                    "button",
-                );
-                menu.response.on_hover_text(if source.chosen {
-                    t(en, "직접 정한 분류", "Topic chosen by you")
-                } else {
-                    t(
-                        en,
-                        "자동으로 붙인 분류 · 눌러서 바꾸기",
-                        "Judged automatically · click to change",
-                    )
-                });
+                source_tools(ui, source, en, &mut picked);
             }
         },
         |ui| {
@@ -2632,145 +3332,200 @@ fn posts(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
                     );
                 }
             }
-            let failed: Vec<&Source> = sources
-                .iter()
-                .copied()
-                .filter(|s| a.feeds.errors.contains_key(&s.key()))
-                .collect();
-            if let Some(first) = failed.first() {
-                ui.add_space(4.);
-                let failure = a.feeds.errors[&first.key()];
-                let text = if selected.is_some() {
-                    failure.message(first.platform, en).to_owned()
-                } else if en {
-                    format!(
-                        "{} source(s) could not be checked. Saved posts are shown. {}",
-                        failed.len(),
-                        failure.message(first.platform, en)
-                    )
-                } else {
-                    format!(
-                        "구독 {}곳의 새 글을 확인하지 못해 저장된 글을 보여 줍니다. {}",
-                        failed.len(),
-                        failure.message(first.platform, en)
-                    )
-                };
-                if page_kit::banner(
-                    ui,
-                    &text,
-                    ui.visuals().error_fg_color,
-                    t(en, "다시 시도", "Retry"),
-                ) {
-                    actions.push(Action::Refresh);
-                }
+            if section != Section::Saved {
+                failures(a, ui, selected, &sources, actions);
             }
             ui.add_space(6.);
-            let unread: usize = sources.iter().map(|s| new_posts(a, s)).sum();
+            let unread: usize = if section == Section::Mine {
+                new_mentions(a)
+            } else {
+                sources.iter().map(|s| new_posts(a, s)).sum()
+            };
             list_tools(a, ui, unread, actions);
+            if section == Section::Mine {
+                stock_tabs(a, ui, &sources, actions);
+            }
             ui.add_space(6.);
-            let query = a.feed_view.query.trim();
-            if order.is_empty() {
-                let loading = sources.iter().any(|s| a.feeds.loading.contains(&s.key()));
-                ui.add_space(10.);
-                if a.prefs.feeds.fresh_only {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.weak(match (query.is_empty(), en) {
-                            (true, false) => "이번에 들어온 뒤로 새 글이 없습니다.".to_owned(),
-                            (true, true) => "Nothing new since this visit began.".to_owned(),
-                            (false, false) => {
-                                format!("새 글 중에 ‘{query}’이(가) 들어간 글이 없습니다.")
-                            }
-                            (false, true) => format!("No new post mentions “{query}”."),
+            let Some(order) = sorted.filter(|order| !order.entries.is_empty()) else {
+                nothing(a, ui, &sources, actions);
+                return;
+            };
+            rows(ui, own, |ui| {
+                let shown = a.feed_view.shown.max(PAGE);
+                let today = chrono::Local::now().date_naive();
+                let look = RowLook {
+                    source: selected.is_none(),
+                    topic: selected.is_none() && a.prefs.feeds.topic.is_none(),
+                    titles: a.prefs.feeds.titles_only,
+                };
+                ui.spacing_mut().item_spacing.y = 2.;
+                let mut group = None;
+                for (index, (source, slot, post)) in order.entries.iter().take(shown).enumerate() {
+                    let found = order.sources.get(*source).zip(
+                        order
+                            .feeds
+                            .get(*slot)
+                            .and_then(|feed| feed.posts.get(*post)),
+                    );
+                    let Some((source, post)) = found else {
+                        continue;
+                    };
+                    // Posts sit under 오늘 · 어제 · 최근 7일 · 이전 headings; the kept ones are
+                    // in the order they were kept.
+                    let day = if section == Section::Saved {
+                        4
+                    } else {
+                        day_group(post.time, today)
+                    };
+                    if group != Some(day) {
+                        group = Some(day);
+                        if day < 4 {
+                            ui.add_space(if index == 0 { 2. } else { 14. });
+                            let weak = ui.visuals().weak_text_color();
+                            ui.label(theme::overline(ui, day_label(day, en)).color(weak));
+                            ui.add_space(2.);
+                        }
+                    } else {
+                        page_kit::rule(ui);
+                    }
+                    post_row(a, ui, source, post, look, actions);
+                }
+                if total > shown {
+                    ui.add_space(8.);
+                    ui.vertical_centered(|ui| {
+                        let more = ui.button(if en {
+                            format!("Show more ({} left)", total - shown)
+                        } else {
+                            format!("이전 글 더 보기 ({}개 남음)", total - shown)
                         });
-                        let all = ui.link(t(en, "모든 글 보기", "Show all posts"));
-                        crate::ui_audit::mark_scrolled(
-                            ui,
-                            &all,
-                            t(en, "모든 글 보기", "Show all posts"),
-                            "link",
-                        );
-                        if all.clicked() {
-                            actions.push(Action::FreshOnly(false));
+                        if more.clicked() {
+                            actions.push(Action::More);
                         }
                     });
-                } else if !query.is_empty() {
-                    ui.weak(if en {
-                        format!("No downloaded post mentions “{query}”. Only posts already fetched are searched.")
-                    } else {
-                        format!("‘{query}’이(가) 들어간 글이 없습니다. 받아 둔 글에서만 찾습니다.")
-                    });
-                } else if loading {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.weak(t(en, "글을 받아 오는 중입니다…", "Fetching posts…"));
-                    });
-                } else if sources.is_empty() && a.prefs.feeds.topic.is_some() {
-                    // The narrow layout has no source list to say why nothing shows.
-                    ui.weak(t(
-                        en,
-                        "이 분류에 구독이 없습니다. 위에서 다른 분류나 종류를 고르세요.",
-                        "Nothing followed under this topic. Pick another topic or kind above.",
-                    ));
-                } else {
-                    ui.weak(t(
-                        en,
-                        "아직 받은 글이 없습니다. 새 글 확인을 누르거나 잠시 뒤에 다시 열어 보세요.",
-                        "No posts yet. Press Check now or come back later.",
-                    ));
                 }
-                ui.add_space(10.);
-                return;
-            }
-            let shown = a.feed_view.shown.max(PAGE);
-            let entries = order.iter().take(shown).filter_map(|(source, slot, post)| {
-                Some((all.get(*source)?, kept.get(*slot)?.posts.get(*post)?))
             });
-            let today = chrono::Local::now().date_naive();
-            let mut group = None;
-            for (index, (source, post)) in entries.enumerate() {
-                // Posts sit under 오늘 · 어제 · 최근 7일 · 이전 headings.
-                let day = day_group(post.time, today);
-                if group != Some(day) {
-                    group = Some(day);
-                    ui.add_space(if index == 0 { 2. } else { 14. });
-                    let weak = ui.visuals().weak_text_color();
-                    ui.label(theme::overline(ui, day_label(day, en)).color(weak));
-                } else {
-                    page_kit::rule(ui);
-                }
-                let fresh = mark(a, source)
-                    .zip(post.time)
-                    .is_some_and(|(mark, time)| time > mark);
-                let with_topic = selected.is_none() && a.prefs.feeds.topic.is_none();
-                post_row(
-                    ui,
-                    source,
-                    post,
-                    fresh,
-                    &meta_line(source, post, selected.is_none(), with_topic, en),
-                    en,
-                    actions,
-                );
-            }
-            if total > shown {
-                ui.add_space(8.);
-                ui.vertical_centered(|ui| {
-                    let more = ui.button(if en {
-                        format!("Show more ({} left)", total - shown)
-                    } else {
-                        format!("이전 글 더 보기 ({}개 남음)", total - shown)
-                    });
-                    if more.clicked() {
-                        actions.push(Action::More);
-                    }
-                });
-            }
         },
     );
-    if let Some(source) = selected.filter(|_| open_channel) {
-        actions.push(Action::Url(source.home()));
-    }
     actions.extend(picked);
+}
+
+/// What can be done with the source shown alone, right of its name.
+fn source_tools(ui: &mut egui::Ui, source: &Source, en: bool, picked: &mut Vec<Action>) {
+    let open = ui.button(match source.platform {
+        Platform::Telegram => t(en, "채널 열기 ↗", "Open channel ↗"),
+        Platform::Naver => t(en, "블로그 열기 ↗", "Open blog ↗"),
+    });
+    crate::ui_audit::mark_scrolled(ui, &open, t(en, "채널 열기", "Open channel"), "button");
+    if open.clicked() {
+        picked.push(Action::Url(source.home()));
+    }
+    // The topic sits next to the source's name, so it can be changed where it shows.
+    let label = format!("{} ▼", topic_of(source).label(en));
+    let menu = ui.menu_button(label, |ui| topic_choices(ui, source, en, picked));
+    crate::ui_audit::mark_scrolled(
+        ui,
+        &menu.response,
+        t(en, "분류 바꾸기", "Change topic"),
+        "button",
+    );
+    menu.response.on_hover_text(if source.chosen {
+        t(en, "직접 정한 분류", "Topic chosen by you")
+    } else {
+        t(
+            en,
+            "자동으로 붙인 분류 · 눌러서 바꾸기",
+            "Judged automatically · click to change",
+        )
+    });
+    let hint = if source.pinned {
+        t(en, "즐겨찾기에서 빼기", "Remove from favourites")
+    } else {
+        t(en, "즐겨찾기에 추가", "Add to favourites")
+    };
+    let pin = mark_button(ui, vec2(30., 28.), source.pinned, |painter, center, ink| {
+        star(painter, center, 7.5, ink, source.pinned);
+    });
+    crate::ui_audit::mark_scrolled(ui, &pin, hint, "button");
+    if pin.on_hover_text(hint).clicked() {
+        picked.push(Action::Pin(source.key()));
+    }
+}
+
+/// A quiet button with a painted mark: accent while on, weak until the pointer is over it.
+fn mark_button(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    on: bool,
+    draw: impl FnOnce(&egui::Painter, egui::Pos2, egui::Color32),
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let visuals = ui.visuals();
+    let ink = if on {
+        visuals.hyperlink_color
+    } else if response.hovered() || response.has_focus() {
+        visuals.strong_text_color()
+    } else {
+        visuals.weak_text_color()
+    };
+    if response.hovered() || response.has_focus() {
+        let fill = theme::tint(visuals.window_fill, visuals.strong_text_color(), 0.08);
+        ui.painter().rect_filled(rect, 6., fill);
+    }
+    draw(ui.painter(), rect.center(), ink);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Sources whose posts could not be checked. One source says so in a banner; among many it is
+/// a quiet line, as a few of hundreds fail at any time.
+fn failures(
+    a: &Atlas,
+    ui: &mut egui::Ui,
+    selected: Option<&Source>,
+    sources: &[&Source],
+    actions: &mut Vec<Action>,
+) {
+    let en = a.prefs.english;
+    let failed: Vec<Failure> = sources
+        .iter()
+        .filter_map(|s| a.feeds.errors.get(&s.key()).copied())
+        .collect();
+    let Some(first) = failed.first() else {
+        return;
+    };
+    ui.add_space(4.);
+    let retry = t(en, "다시 시도", "Retry");
+    let every = failed.len() == sources.len();
+    if let Some(platform) = selected
+        .map(|source| source.platform)
+        .or_else(|| every.then(|| sources[0].platform))
+    {
+        let text = first.message(platform, en);
+        if page_kit::banner(ui, text, ui.visuals().error_fg_color, retry) {
+            actions.push(Action::Refresh);
+        }
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        weak_note(
+            ui,
+            &if en {
+                format!(
+                    "{} sources could not be checked; their saved posts are shown.",
+                    failed.len()
+                )
+            } else {
+                format!(
+                    "구독 {}곳은 새 글을 확인하지 못해 저장된 글을 보여 줍니다.",
+                    failed.len()
+                )
+            },
+        );
+        let again = ui.link(RichText::new(retry).small());
+        crate::ui_audit::mark_scrolled(ui, &again, retry, "link");
+        if again.clicked() {
+            actions.push(Action::Refresh);
+        }
+    });
 }
 
 /// The search box, the switch between every post and the new ones, and 모두 읽음, above
@@ -2778,6 +3533,7 @@ fn posts(a: &Atlas, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
 fn list_tools(a: &Atlas, ui: &mut egui::Ui, unread: usize, actions: &mut Vec<Action>) {
     let en = a.prefs.english;
     let fresh = a.prefs.feeds.fresh_only;
+    let kept = a.feed_view.section == Section::Saved;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.;
         let fresh_label = if en {
@@ -2786,10 +3542,12 @@ fn list_tools(a: &Atlas, ui: &mut egui::Ui, unread: usize, actions: &mut Vec<Act
             format!("새 글 {unread}")
         };
         let all_label = t(en, "모든 글", "All");
-        if let Some(chosen) =
-            page_kit::segmented(ui, &[all_label, &fresh_label], usize::from(fresh))
-        {
-            actions.push(Action::FreshOnly(chosen == 1));
+        if !kept {
+            if let Some(chosen) =
+                page_kit::segmented(ui, &[all_label, &fresh_label], usize::from(fresh))
+            {
+                actions.push(Action::FreshOnly(chosen == 1));
+            }
         }
         let mut query = a.feed_view.query.clone();
         let hint = t(
@@ -2797,8 +3555,9 @@ fn list_tools(a: &Atlas, ui: &mut egui::Ui, unread: usize, actions: &mut Vec<Act
             "글 검색 · 제목, 본문, 이름 (Ctrl+F)",
             "Search posts · title, text, name (Ctrl+F)",
         );
-        // Room is left for 모두 읽음 on the right.
-        let field = page_kit::search(ui, &mut query, hint, egui::Id::new(SEARCH), 130.);
+        // Room is left for 제목만 and 모두 읽음 on the right.
+        let room = if kept { 80. } else { 170. };
+        let field = page_kit::search(ui, &mut query, hint, egui::Id::new(SEARCH), room);
         crate::ui_audit::mark_scrolled(ui, &field, "feed-search", "text_input");
         if field.changed() {
             actions.push(Action::Query(query.clone()));
@@ -2806,17 +3565,36 @@ fn list_tools(a: &Atlas, ui: &mut egui::Ui, unread: usize, actions: &mut Vec<Act
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // Keep clear of the floating scroll bar.
             ui.add_space(2.);
-            let label = t(en, "모두 읽음", "Mark all read");
-            let read = ui
-                .add_enabled(unread > 0, egui::Button::new(label))
+            if !kept {
+                let label = t(en, "모두 읽음", "Mark all read");
+                let read = ui
+                    .add_enabled(unread > 0, egui::Button::new(label))
+                    .on_hover_text(t(
+                        en,
+                        "지금 보이는 글의 새 글 표시를 모두 지웁니다.",
+                        "Clears the New marks of the posts shown.",
+                    ));
+                crate::ui_audit::mark_scrolled(ui, &read, label, "button");
+                if read.clicked() {
+                    actions.push(Action::MarkRead);
+                }
+            }
+            let titles = a.prefs.feeds.titles_only;
+            let label = t(en, "제목만", "Titles");
+            let dense = ui
+                .add(
+                    egui::Button::new(label)
+                        .selected(titles)
+                        .corner_radius(ui.visuals().widgets.inactive.corner_radius),
+                )
                 .on_hover_text(t(
                     en,
-                    "지금 보이는 구독의 새 글 표시를 모두 지웁니다.",
-                    "Clears the New marks of the sources shown.",
+                    "요약 없이 한 줄에 글 하나씩 봅니다.",
+                    "One line for each post, without excerpts.",
                 ));
-            crate::ui_audit::mark_scrolled(ui, &read, label, "button");
-            if read.clicked() {
-                actions.push(Action::MarkRead);
+            crate::ui_audit::mark_scrolled(ui, &dense, label, "button");
+            if dense.clicked() {
+                actions.push(Action::TitlesOnly(!titles));
             }
         });
     });
@@ -2853,6 +3631,7 @@ fn meta_line(
     post: &Post,
     with_source: bool,
     with_topic: bool,
+    with_time: bool,
     en: bool,
 ) -> String {
     let mut parts = Vec::new();
@@ -2863,7 +3642,7 @@ fn meta_line(
     if with_topic {
         parts.push(topic_of(source).label(en).to_owned());
     }
-    if let Some(time) = post.time {
+    if let Some(time) = post.time.filter(|_| with_time) {
         parts.push(ago(time, en));
     }
     if !post.category.is_empty() {
@@ -2893,109 +3672,420 @@ fn meta_line(
     parts.join(" · ")
 }
 
+/// What a row of the post list shows besides the title.
+#[derive(Clone, Copy)]
+struct RowLook {
+    source: bool,
+    topic: bool,
+    /// The title alone, on one line.
+    titles: bool,
+}
+
+/// Text cut to `lines` lines of `width`, with an ellipsis.
+fn clipped(ui: &egui::Ui, mut job: egui::text::LayoutJob, width: f32, lines: usize) -> Galley {
+    job.wrap = egui::text::TextWrapping {
+        max_width: width.max(40.),
+        max_rows: lines,
+        break_anywhere: lines == 1,
+        overflow_character: Some('…'),
+    };
+    ui.fonts(|fonts| fonts.layout_job(job))
+}
+
+type Galley = std::sync::Arc<egui::Galley>;
+
+/// A post in the list: the whole row opens it. The title comes first, then where it is from,
+/// two lines of its text, and the user's stocks it names. Time, bookmark and menu sit right.
 fn post_row(
+    a: &Atlas,
+    ui: &mut egui::Ui,
+    source: &Source,
+    post: &Post,
+    look: RowLook,
+    actions: &mut Vec<Action>,
+) {
+    let en = a.prefs.english;
+    let key = source.key();
+    let fresh = is_new(a, source, post);
+    let read = a.prefs.feeds.is_read(&key, &post.id);
+    let kept = a.prefs.feeds.kept(&key, &post.id).is_some();
+    let visuals = ui.visuals().clone();
+    let weak = visuals.weak_text_color();
+    let simple = egui::TextFormat::simple;
+    let small = egui::TextStyle::Small.resolve(ui.style());
+
+    let full = ui.available_width();
+    // A row out of view only takes its room, without laying its text out again.
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    let known = egui::Id::new((
+        "feed-row",
+        (&key, &post.id, post.text.len(), post.title.len()),
+        (look.titles, look.source, look.topic),
+        [full, small.size, body.size, ui.ctx().pixels_per_point()].map(f32::to_bits),
+        a.feed_view.mentions.version,
+    ));
+    if let Some(height) = ui.data(|data| data.get_temp::<f32>(known)) {
+        let room = Rect::from_min_size(ui.cursor().min, vec2(full, height));
+        if !ui.is_rect_visible(room) {
+            let (_, response) = ui.allocate_exact_size(room.size(), Sense::click());
+            crate::ui_audit::mark_scrolled(ui, &response, &post.headline(), "link");
+            return;
+        }
+    }
+    let (tile_size, gap) = if look.titles { (22., 10.) } else { (30., 12.) };
+    let side = 104.;
+    let left = tile_size + gap;
+    let headline = post.headline();
+    let name = if headline.is_empty() {
+        t(en, "(사진·영상)", "(Media)").to_owned()
+    } else {
+        headline.clone()
+    };
+    // A post already opened steps back.
+    let title_ink = if read {
+        weak
+    } else {
+        visuals.strong_text_color()
+    };
+    let mut details = egui::text::LayoutJob::default();
+    if fresh {
+        details.append(
+            t(en, "새 글", "New"),
+            0.,
+            simple(small.clone(), visuals.hyperlink_color),
+        );
+    }
+    let line = if look.titles {
+        if look.source {
+            source.name().to_owned()
+        } else {
+            String::new()
+        }
+    } else {
+        meta_line(source, post, look.source, look.topic, false, en)
+    };
+    if !line.is_empty() {
+        let lead = if fresh { " · " } else { "" };
+        details.append(&format!("{lead}{line}"), 0., simple(small.clone(), weak));
+    }
+    let title_job = egui::text::LayoutJob::single_section(
+        name,
+        simple(
+            theme::title_font(if look.titles { 14.5 } else { 16. }),
+            title_ink,
+        ),
+    );
+
+    let room = full - left - side - 16.;
+    let (title, meta, excerpt, height);
+    if look.titles {
+        meta = clipped(ui, details, (room * 0.34).min(260.), 1);
+        title = clipped(ui, title_job, room - meta.size().x - 16., 1);
+        excerpt = None;
+        height = 38.;
+    } else {
+        title = clipped(ui, title_job, room, 2);
+        meta = clipped(ui, details, room, 1);
+        let text: String = post.excerpt().chars().take(400).collect();
+        excerpt = (!text.is_empty()).then(|| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let ink = if read {
+                weak
+            } else {
+                visuals.text_color().gamma_multiply(0.8)
+            };
+            let job = egui::text::LayoutJob::single_section(text, simple(font, ink));
+            clipped(ui, job, room, 2)
+        });
+        height = 0.;
+    }
+    let stocks = if look.titles {
+        Vec::new()
+    } else {
+        a.feed_view.mentions.names.find(post)
+    };
+    let preview = post
+        .preview
+        .as_ref()
+        .filter(|preview| !look.titles && !preview.url.is_empty());
+    let extras = !stocks.is_empty() || preview.is_some();
+    let height = if look.titles {
+        height
+    } else {
+        let text = excerpt.as_ref().map_or(0., |text| text.size().y + 6.);
+        let chips = if extras { 32. } else { 0. };
+        (12. + title.size().y + 4. + meta.size().y + text + chips + 12.).max(64.)
+    };
+
+    ui.data_mut(|data| data.insert_temp(known, height));
+    let (rect, response) = ui.allocate_exact_size(vec2(full, height), Sense::click());
+    crate::ui_audit::mark_scrolled(ui, &response, &headline, "link");
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, headline.clone()));
+    let over = ui.rect_contains_pointer(rect);
+    if over || response.has_focus() {
+        ui.painter().rect_filled(
+            rect.expand2(vec2(8., 0.)),
+            7.,
+            theme::tint(visuals.window_fill, visuals.strong_text_color(), 0.045),
+        );
+    }
+    let kind = match source.platform {
+        Platform::Telegram => crate::domain::Kind::Journal,
+        Platform::Naver => crate::domain::Kind::Thesis,
+    };
+    let top = if look.titles {
+        rect.center().y - tile_size / 2.
+    } else {
+        rect.top() + 14.
+    };
+    let tile = Rect::from_min_size(pos2(rect.left(), top), vec2(tile_size, tile_size));
+    page_kit::letter_tile(
+        ui,
+        tile,
+        source.name(),
+        theme::kind_colors(kind, visuals.dark_mode),
+    );
+
+    let painter = ui.painter();
+    let x = rect.left() + left;
+    let right = rect.right() - side;
+    let mut y = rect.top() + 12.;
+    if look.titles {
+        let at = pos2(x, rect.center().y - title.size().y / 2.);
+        let after = at.x + title.size().x + 12.;
+        painter.galley(at, title, title_ink);
+        painter.galley(
+            pos2(after, rect.center().y - meta.size().y / 2.),
+            meta,
+            weak,
+        );
+    } else {
+        for (galley, space) in [
+            Some((title, 4.)),
+            Some((meta, 6.)),
+            excerpt.map(|text| (text, 6.)),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let size = galley.size().y;
+            painter.galley(pos2(x, y), galley, weak);
+            y += size + space;
+        }
+    }
+    if extras {
+        let area = Rect::from_min_max(pos2(x, y + 2.), pos2(right - 16., y + 28.));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(area)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        child.spacing_mut().item_spacing.x = 6.;
+        stock_chips(a, &mut child, &stocks, 4, actions);
+        if let Some(preview) = preview {
+            let label = [preview.site.as_str(), preview.title.as_str()]
+                .into_iter()
+                .filter(|part| !part.trim().is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let label = if label.is_empty() {
+                &preview.url
+            } else {
+                &label
+            };
+            let link = child
+                .add(
+                    egui::Label::new(RichText::new(format!("↗ {label}")).small().color(weak))
+                        .truncate()
+                        .sense(Sense::click()),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(&preview.url);
+            if link.clicked() {
+                actions.push(Action::Url(preview.url.clone()));
+            }
+        }
+    }
+
+    // Time over the bookmark and the menu; on one line when only titles show.
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(if look.titles {
+                Rect::from_min_max(pos2(right - 6., rect.top()), rect.max)
+            } else {
+                Rect::from_min_max(
+                    pos2(right, rect.top() + 34.),
+                    pos2(rect.right(), rect.top() + 62.),
+                )
+            })
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    child.spacing_mut().item_spacing.x = 2.;
+    let menu = t(en, "글 메뉴", "Post menu");
+    let more = child
+        .menu_button(RichText::new("⋯").color(weak), |ui| {
+            post_menu(ui, source, post, fresh, kept, en, actions);
+        })
+        .response;
+    crate::ui_audit::mark_scrolled(&child, &more, menu, "button");
+    let hint = if kept {
+        t(en, "나중에 읽기에서 빼기", "Remove from Read later")
+    } else {
+        t(en, "나중에 읽기", "Read later")
+    };
+    let later = mark_button(&mut child, vec2(26., 26.), kept, |painter, center, ink| {
+        bookmark(painter, center, 6., ink, kept);
+    });
+    let label = t(en, "책갈피", "Bookmark");
+    crate::ui_audit::mark_scrolled(&child, &later, label, "button");
+    later.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, kept, label));
+    if later.on_hover_text(hint).clicked() {
+        actions.push(Action::Later(key.clone(), post.id.clone()));
+    }
+    if let Some(time) = post.time {
+        let at = if look.titles {
+            pos2(child.min_rect().left() - 6., rect.center().y)
+        } else {
+            pos2(rect.right() - 4., rect.top() + 22.)
+        };
+        ui.painter().text(
+            at,
+            egui::Align2::RIGHT_CENTER,
+            if look.titles {
+                short_ago(time, en)
+            } else {
+                ago(time, en)
+            },
+            small,
+            weak,
+        );
+    }
+    if response.clicked() {
+        actions.push(Action::Read(key, post.id.clone()));
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .context_menu(|ui| post_menu(ui, source, post, fresh, kept, en, actions));
+}
+
+/// `ago` for the narrow slot of a one-line row: a date without its year.
+fn short_ago(time: DateTime<Utc>, en: bool) -> String {
+    if (Utc::now() - time).num_days() < 7 {
+        return ago(time, en);
+    }
+    time.with_timezone(&chrono::Local)
+        .format("%m.%d")
+        .to_string()
+}
+
+/// Everything a post can do, on its ⋯ and on a right click.
+fn post_menu(
     ui: &mut egui::Ui,
     source: &Source,
     post: &Post,
     fresh: bool,
-    meta: &str,
+    kept: bool,
     en: bool,
     actions: &mut Vec<Action>,
 ) {
-    let key = source.key();
-    page_kit::row(ui, |ui| {
-        ui.spacing_mut().item_spacing.x = 12.;
-        ui.vertical(|ui| {
-            ui.add_space(8.);
-            tile(ui, source, 30.);
-        });
-        let width = ui.available_width();
-        ui.allocate_ui_with_layout(vec2(width, 0.), Layout::top_down(Align::Min), |ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 4.;
-            ui.add_space(6.);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.;
-                if fresh {
-                    let accent = ui.visuals().hyperlink_color;
-                    page_kit::status(ui, t(en, "새 글", "New"), accent);
-                }
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(meta)
-                            .small()
-                            .color(ui.visuals().weak_text_color()),
-                    )
-                    .truncate(),
-                );
-            });
-            let headline = post.headline();
-            let title = ui
-                .add(
-                    egui::Label::new(theme::headline(
-                        if headline.is_empty() {
-                            t(en, "(사진·영상)", "(Media)").to_owned()
-                        } else {
-                            headline.clone()
-                        },
-                        16.,
-                    ))
-                    .wrap()
-                    .sense(Sense::click()),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            crate::ui_audit::mark_scrolled(ui, &title, &headline, "link");
-            if title.clicked() {
-                actions.push(Action::Read(key.clone(), post.id.clone()));
-            }
-            let excerpt = post.excerpt();
-            if !excerpt.is_empty() {
-                let mut text: String = excerpt.chars().take(220).collect();
-                if excerpt.chars().count() > 220 {
-                    text.push('…');
-                }
-                ui.add(
-                    egui::Label::new(RichText::new(text).color(ui.visuals().weak_text_color()))
-                        .wrap(),
-                );
-            }
-            if let Some(preview) = &post.preview {
-                preview_card(ui, preview, true, actions);
-            }
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.;
-                let read = ui.link(t(en, "읽기", "Read"));
-                crate::ui_audit::mark_scrolled(ui, &read, t(en, "읽기", "Read"), "link");
-                if read.clicked() {
-                    actions.push(Action::Read(key.clone(), post.id.clone()));
-                }
-                let original = ui.link(t(en, "원문 ↗", "Original ↗"));
-                crate::ui_audit::mark_scrolled(ui, &original, t(en, "원문", "Original"), "link");
-                if original.clicked() {
-                    actions.push(Action::Url(post.url.clone()));
-                }
-                let save = ui.link(t(en, "자료로 보관", "Save as research"));
-                crate::ui_audit::mark_scrolled(
-                    ui,
-                    &save,
-                    t(en, "자료로 보관", "Save as research"),
-                    "link",
-                );
-                if save.clicked() {
-                    actions.push(Action::Save(key.clone(), post.id.clone()));
-                }
-            });
-            ui.add_space(6.);
-        });
-    });
+    ui.set_min_width(180.);
+    let (key, id) = (source.key(), post.id.clone());
+    let mut item = |ui: &mut egui::Ui, label: &str, action: Action| {
+        let button = ui.button(label);
+        crate::ui_audit::mark_scrolled(ui, &button, label, "menu_item");
+        if button.clicked() {
+            actions.push(action);
+            ui.close_menu();
+        }
+    };
+    let later = if kept {
+        t(en, "나중에 읽기에서 빼기", "Remove from Read later")
+    } else {
+        t(en, "나중에 읽기에 담기", "Keep to read later")
+    };
+    item(
+        ui,
+        t(en, "읽기", "Read"),
+        Action::Read(key.clone(), id.clone()),
+    );
+    item(
+        ui,
+        t(en, "원문 열기 ↗", "Open original ↗"),
+        Action::Url(post.url.clone()),
+    );
+    ui.separator();
+    item(ui, later, Action::Later(key.clone(), id.clone()));
+    item(
+        ui,
+        t(en, "자료로 보관", "Save as research"),
+        Action::Save(key.clone(), id.clone()),
+    );
+    item(
+        ui,
+        t(en, "원문 주소 복사", "Copy address"),
+        Action::Copy(post.url.clone()),
+    );
+    ui.separator();
+    if fresh {
+        item(
+            ui,
+            t(en, "읽음으로 표시", "Mark as read"),
+            Action::Seen(key.clone(), id),
+        );
+    }
+    item(
+        ui,
+        t(en, "이 구독의 글만 보기", "Only this source"),
+        Action::Select(Some(key)),
+    );
 }
 
-fn preview_card(
+/// The user's stocks a post names; each opens the stock's screen.
+fn stock_chips(
+    a: &Atlas,
     ui: &mut egui::Ui,
-    preview: &crate::feeds::Preview,
-    compact: bool,
+    stocks: &[u16],
+    most: usize,
     actions: &mut Vec<Action>,
 ) {
+    let en = a.prefs.english;
+    let names = &a.feed_view.mentions.names.stocks;
+    let accent = ui.visuals().hyperlink_color;
+    let fill = theme::tint(ui.visuals().window_fill, accent, 0.12);
+    for (id, name) in stocks
+        .iter()
+        .take(most)
+        .filter_map(|slot| names.get(usize::from(*slot)))
+    {
+        let chip = ui
+            .add(
+                egui::Button::new(RichText::new(name).small().color(accent))
+                    .fill(fill)
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6)
+                    .min_size(vec2(0., 22.)),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(t(en, "종목 화면 열기", "Open the stock"));
+        crate::ui_audit::mark_scrolled(ui, &chip, &format!("{name} 종목"), "button");
+        if chip.clicked() {
+            actions.push(Action::OpenStock(id.clone()));
+        }
+    }
+    if stocks.len() > most {
+        ui.label(
+            RichText::new(format!("+{}", stocks.len() - most))
+                .small()
+                .color(ui.visuals().weak_text_color()),
+        );
+    }
+}
+
+fn preview_card(ui: &mut egui::Ui, preview: &crate::feeds::Preview, actions: &mut Vec<Action>) {
     let visuals = ui.visuals().clone();
     let response = egui::Frame::new()
         .fill(visuals.faint_bg_color)
@@ -3003,7 +4093,7 @@ fn preview_card(
         .corner_radius(8)
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width().min(if compact { 560. } else { 760. }));
+            ui.set_width(ui.available_width().min(760.));
             ui.spacing_mut().item_spacing.y = 2.;
             if !preview.site.is_empty() {
                 ui.label(theme::overline(ui, &preview.site).color(visuals.hyperlink_color));
@@ -3012,14 +4102,7 @@ fn preview_card(
                 ui.add(egui::Label::new(theme::headline(&preview.title, 14.)).wrap());
             }
             if !preview.description.is_empty() {
-                let mut text: String = preview
-                    .description
-                    .chars()
-                    .take(if compact { 140 } else { 600 })
-                    .collect();
-                if compact && preview.description.chars().count() > 140 {
-                    text.push('…');
-                }
+                let text: String = preview.description.chars().take(600).collect();
                 ui.add(
                     egui::Label::new(RichText::new(text).small().color(visuals.weak_text_color()))
                         .wrap(),
@@ -3041,7 +4124,10 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
     let en = a.prefs.english;
     let key = source.key();
     let task = (key.clone(), post.id.clone());
+    let kept = a.prefs.feeds.kept(&key, &post.id).is_some();
+    let next = neighbour(a, true);
     crate::reading_tools::card(ui, |ui| {
+        let spacing = ui.spacing().item_spacing;
         use crate::reading_tools::{Action as Tool, Bar};
         let mut bar = Bar::new("feed-post");
         bar.back = Some((
@@ -3062,7 +4148,22 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
                 .enabled(neighbour(a, false).is_some()),
             Tool::new(t(en, "↓ 다음 글", "↓ Next"))
                 .hint("J")
-                .enabled(neighbour(a, true).is_some()),
+                .enabled(next.is_some()),
+            Tool::new(if kept {
+                t(en, "✓ 나중에 읽기", "✓ Read later")
+            } else {
+                t(en, "나중에 읽기", "Read later")
+            })
+            .hint(if kept {
+                t(
+                    en,
+                    "나중에 읽기에서 뺍니다 · S",
+                    "Remove from Read later · S",
+                )
+            } else {
+                t(en, "나중에 읽기에 담습니다 · S", "Keep to read later · S")
+            })
+            .mark(t(en, "나중에 읽기", "Read later")),
             Tool::new(t(en, "자료로 보관", "Save as research")).hint(t(
                 en,
                 "이 글을 수집함 자료로 보관합니다",
@@ -3077,6 +4178,7 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
             Some(0) => actions.push(Action::Url(post.url.clone())),
             Some(1) => actions.push(Action::Step(false)),
             Some(2) => actions.push(Action::Step(true)),
+            Some(3) => actions.push(Action::Later(key.clone(), post.id.clone())),
             Some(_) => actions.push(Action::Save(key.clone(), post.id.clone())),
             None => {}
         }
@@ -3084,6 +4186,12 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
             actions.push(Action::FullScreen(key.clone(), post.id.clone()));
         }
         let reading = page_kit::Reading::of(&a.prefs.layout);
+        // The bar stays while the text scrolls, as on every post screen.
+        let output = egui::ScrollArea::vertical()
+            .id_salt(("feed-article", &key, &post.id))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+        ui.spacing_mut().item_spacing = spacing;
         page_kit::reading_column(ui, reading.column(), |ui| {
             egui::Frame::new()
                 .inner_margin(page_kit::article_margin())
@@ -3117,7 +4225,7 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
                     ui.add(egui::Label::new(theme::headline(&headline, reading.display())).wrap());
                     ui.add_space(10.);
                 }
-                let meta = meta_line(source, post, false, false, en);
+                let meta = meta_line(source, post, false, false, true, en);
                 if !meta.is_empty() || !post.tags.is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.;
@@ -3127,6 +4235,15 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
                         for tag in &post.tags {
                             page_kit::chip(ui, &format!("#{tag}"));
                         }
+                    });
+                }
+                let stocks = a.feed_view.mentions.names.find(post);
+                if !stocks.is_empty() {
+                    ui.add_space(6.);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.;
+                        page_kit::meta(ui, t(en, "내 종목", "My stocks"));
+                        stock_chips(a, ui, &stocks, 12, actions);
                     });
                 }
                 ui.add_space(18.);
@@ -3174,7 +4291,7 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
                 }
                 if let Some(preview) = &post.preview {
                     ui.add_space(12.);
-                    preview_card(ui, preview, false, actions);
+                    preview_card(ui, preview, actions);
                 }
                 if post.media > 0 {
                     ui.add_space(10.);
@@ -3190,10 +4307,40 @@ fn reader(a: &Atlas, ui: &mut egui::Ui, source: &Source, post: &Post, actions: &
                         )
                     });
                 }
+                if let Some((_, (key, id))) = &next {
+                    next_post(a, ui, key, id, actions);
+                }
             });
                 });
         });
+            });
+        page_kit::settle_scroll(ui.ctx(), &output);
     });
+}
+
+/// The post that comes next, at the end of the text: reading on needs no way back to the bar.
+fn next_post(a: &Atlas, ui: &mut egui::Ui, key: &str, id: &str, actions: &mut Vec<Action>) {
+    let en = a.prefs.english;
+    let Some((source, post)) = find_post(a, key, id) else {
+        return;
+    };
+    ui.add_space(30.);
+    page_kit::rule(ui);
+    ui.add_space(14.);
+    let headline = post.headline();
+    let name = if headline.is_empty() {
+        t(en, "(사진·영상)", "(Media)")
+    } else {
+        &headline
+    };
+    let weak = ui.visuals().weak_text_color();
+    ui.label(theme::overline(ui, t(en, "다음 글", "Next")).color(weak));
+    let title = page_kit::link_title(ui, name, 17., "J", "next-post");
+    if title.clicked() {
+        actions.push(Action::Step(true));
+    }
+    let line = meta_line(&source, &post, true, false, true, en);
+    ui.label(RichText::new(line).small().color(weak));
 }
 
 /// After a filter changes: drop the picked source if the filters now hide it.
@@ -3229,6 +4376,7 @@ fn unfollow(a: &mut Atlas, key: &str) {
     if a.feed_view.remove.as_deref() == Some(key) {
         a.feed_view.remove = None;
     }
+    a.prefs.feeds.read.remove(key);
     a.feeds.forget(key);
 }
 
@@ -3266,7 +4414,7 @@ fn troubled(a: &Atlas) -> Vec<(Trouble, &Source)> {
 /// The post before or after the open one in the list, with its place in the list.
 fn neighbour(a: &Atlas, forward: bool) -> Option<(usize, (String, String))> {
     let order = a.feed_view.order.as_ref()?;
-    let sources = &a.prefs.feeds.sources;
+    let sources = &order.sources;
     let entry = |index: usize| {
         let (source, slot, post) = *order.entries.get(index)?;
         let post = order.feeds.get(slot)?.posts.get(post)?;
@@ -3277,15 +4425,35 @@ fn neighbour(a: &Atlas, forward: bool) -> Option<(usize, (String, String))> {
         None if forward => 0,
         None => return None,
         Some(open) => {
-            let at = (0..order.entries.len()).find(|index| entry(*index).as_ref() == Some(open))?;
-            if forward {
-                at + 1
-            } else {
-                at.checked_sub(1)?
+            let place = order.entries.iter().position(|(source, slot, post)| {
+                let post = order
+                    .feeds
+                    .get(*slot)
+                    .and_then(|feed| feed.posts.get(*post));
+                post.is_some_and(|post| post.id == open.1)
+                    && sources
+                        .get(*source)
+                        .is_some_and(|source| source.key() == open.0)
+            });
+            match (place, forward) {
+                (Some(at), true) => at + 1,
+                (Some(at), false) => at.checked_sub(1)?,
+                // A post marked read or let go of has left the list: the next took its place.
+                (None, true) => a.feed_view.at,
+                (None, false) => a.feed_view.at.checked_sub(1)?,
             }
         }
     };
     entry(next).map(|found| (next, found))
+}
+
+/// Opens a post, which reads it. The list behind stays as it is, so reading on keeps its place.
+fn open_reader(a: &mut Atlas, open: (String, String), at: usize) {
+    if a.prefs.feeds.mark_read(&open.0, &open.1) {
+        a.persist();
+    }
+    a.feed_view.at = at;
+    a.feed_view.reader = Some(open);
 }
 
 fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
@@ -3380,7 +4548,9 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
             keep_selection(a);
         }
         Action::FoldAll(fold) => {
-            a.feed_view.folded = if fold {
+            a.feed_view.pinned_folded = fold;
+            // Among many sources the list holds the unfolded ones.
+            a.feed_view.folded = if fold != many_sources(a) {
                 Topic::ALL.to_vec()
             } else {
                 Vec::new()
@@ -3395,6 +4565,29 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
             a.feed_view.shown = PAGE;
             a.persist();
         }
+        Action::MarkRead if a.feed_view.section == Section::Mine => {
+            // Only the posts naming the stocks are read; the sources' others stay new.
+            let mut read = Vec::new();
+            for index in shown_sources(a) {
+                let source = &a.prefs.feeds.sources[index];
+                let key = source.key();
+                if let Some((feed, hits)) = a.feed_view.mentions.of(&key) {
+                    let posts = hits
+                        .iter()
+                        .filter_map(|(at, _)| feed.posts.get(*at as usize));
+                    read.extend(
+                        posts
+                            .filter(|post| is_new(a, source, post))
+                            .map(|post| (key.clone(), post.id.clone())),
+                    );
+                }
+            }
+            for (key, id) in read {
+                a.prefs.feeds.mark_read(&key, &id);
+            }
+            a.feed_view.order = None;
+            a.persist();
+        }
         Action::MarkRead => {
             for index in shown_sources(a) {
                 let source = &a.prefs.feeds.sources[index];
@@ -3404,7 +4597,7 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
         }
         Action::Step(forward) => {
             if let Some((index, open)) = neighbour(a, forward) {
-                a.feed_view.reader = Some(open);
+                open_reader(a, open, index);
                 a.feed_view.health = false;
                 // The list behind keeps the post in reach when the reader closes.
                 while a.feed_view.shown <= index {
@@ -3416,6 +4609,7 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
             a.feed_view.health = show;
             a.feed_view.drop = None;
             if show {
+                a.feed_view.section = Section::All;
                 a.feed_view.reader = None;
                 a.prefs.feeds.selected = None;
                 a.persist();
@@ -3508,12 +4702,81 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
                 }
             }
             a.prefs.feeds.selected = key;
+            a.feed_view.section = Section::All;
             a.feed_view.reader = None;
             a.feed_view.health = false;
             a.feed_view.shown = PAGE;
             a.persist();
         }
-        Action::Read(key, id) => a.feed_view.reader = Some((key, id)),
+        Action::Section(section) => {
+            a.prefs.feeds.selected = None;
+            let view = &mut a.feed_view;
+            view.section = section;
+            view.stock = None;
+            view.reader = None;
+            view.health = false;
+            view.shown = PAGE;
+            a.persist();
+        }
+        Action::Stock(stock) => {
+            a.feed_view.stock = stock;
+            a.feed_view.shown = PAGE;
+        }
+        Action::OpenStock(id) => crate::workspace::open_stock(a, &id),
+        Action::Later(key, id) => {
+            let Some((source, post)) = find_post(a, &key, &id) else {
+                return;
+            };
+            let kept = a.prefs.feeds.toggle_saved(&source, &post);
+            a.status = if kept {
+                a.t("나중에 읽기에 담았습니다", "Kept to read later")
+            } else {
+                a.t("나중에 읽기에서 뺐습니다", "Removed from Read later")
+            }
+            .into();
+            if a.feed_view.section == Section::Saved {
+                a.feed_view.order = None;
+            }
+            a.persist();
+        }
+        Action::Seen(key, id) => {
+            if a.prefs.feeds.mark_read(&key, &id) {
+                a.persist();
+            }
+        }
+        Action::Copy(text) => {
+            ctx.copy_text(text);
+            a.status = a.t("주소를 복사했습니다", "Address copied").into();
+        }
+        Action::Pin(key) => {
+            if let Some(source) = a.prefs.feeds.sources.iter_mut().find(|s| s.key() == key) {
+                source.pinned = !source.pinned;
+                a.feed_view.order = None;
+                let any = a.prefs.feeds.sources.iter().any(|source| source.pinned);
+                if !any && a.feed_view.section == Section::Pinned {
+                    a.feed_view.section = Section::All;
+                }
+                a.persist();
+            }
+        }
+        Action::FoldPinned => a.feed_view.pinned_folded = !a.feed_view.pinned_folded,
+        Action::FindSource(words) => a.feed_view.find_source = words,
+        Action::Arrange(order) => {
+            a.prefs.feeds.order = order;
+            a.persist();
+        }
+        Action::TitlesOnly(titles) => {
+            a.prefs.feeds.titles_only = titles;
+            a.persist();
+        }
+        Action::Read(key, id) => {
+            let at = a.feed_view.order.as_ref().and_then(|order| {
+                order.entries.iter().position(|(source, slot, post)| {
+                    order.feeds[*slot].posts[*post].id == id && order.sources[*source].key() == key
+                })
+            });
+            open_reader(a, (key, id), at.unwrap_or(0));
+        }
         Action::Close => a.feed_view.reader = None,
         Action::Url(url) => {
             if url.starts_with("https://") {
@@ -3521,31 +4784,15 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
             }
         }
         Action::Save(key, id) => {
-            let Some(source) = a.prefs.feeds.sources.iter().find(|s| s.key() == key) else {
+            let Some((source, post)) = find_post(a, &key, &id) else {
                 return;
             };
-            let Some(post) = a
-                .feeds
-                .feeds
-                .get(&key)
-                .and_then(|feed| feed.posts.iter().find(|p| p.id == id))
-            else {
-                return;
-            };
-            let text = post.markdown(source);
+            let text = post.markdown(&source);
             let telegram = source.platform == Platform::Telegram;
             crate::import_material::open_text(a, text, telegram);
         }
         Action::FullScreen(key, id) => {
-            let Some(source) = a.prefs.feeds.sources.iter().find(|s| s.key() == key) else {
-                return;
-            };
-            let Some(post) = a
-                .feeds
-                .feeds
-                .get(&key)
-                .and_then(|feed| feed.posts.iter().find(|p| p.id == id))
-            else {
+            let Some((source, post)) = find_post(a, &key, &id) else {
                 return;
             };
             let body = match (&post.body, source.platform) {
@@ -3692,6 +4939,21 @@ fn apply(a: &mut Atlas, ctx: &egui::Context, action: Action) {
             a.feed_link.unlink();
         }
     }
+}
+
+/// Whether every fetched post has been searched for the user's stocks. For the bench.
+#[cfg(test)]
+pub(crate) fn scanned(a: &mut Atlas) -> bool {
+    let generation = a.feeds.generation;
+    !a.feed_view
+        .mentions
+        .update(&a.stocks, &a.feeds.feeds, generation)
+}
+
+/// Opens the list as far as a number of rows. For the bench.
+#[cfg(test)]
+pub(crate) fn show_rows(a: &mut Atlas, rows: usize) {
+    a.feed_view.shown = rows;
 }
 
 #[cfg(test)]
@@ -3878,11 +5140,11 @@ mod tests {
         // Posts of every topic read together name their topic; one topic's posts do not.
         let post = Post::default();
         assert_eq!(
-            meta_line(&sources[0], &post, true, true, false),
+            meta_line(&sources[0], &post, true, true, true, false),
             "macro_a 노트 · 거시·시황"
         );
         assert_eq!(
-            meta_line(&sources[0], &post, true, false, false),
+            meta_line(&sources[0], &post, true, false, true, false),
             "macro_a 노트"
         );
 
@@ -4055,5 +5317,97 @@ mod tests {
         assert_eq!(a.feed_view.folded.len(), Topic::ALL.len());
         apply(&mut a, &ctx, Action::FoldAll(false));
         assert!(a.feed_view.folded.is_empty());
+    }
+
+    #[test]
+    fn kept_favourite_and_own_stock_posts_have_lists_of_their_own() {
+        let dir = tempfile::tempdir().expect("folder");
+        let ctx = egui::Context::default();
+        let mut a = Atlas::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            crate::database::Database::open(dir.path()).expect("database"),
+        );
+        a.stocks = vec![crate::domain::Stock {
+            id: "gaon".into(),
+            name: "가온소재".into(),
+            ..Default::default()
+        }];
+        let samples = crate::feeds::sample(Utc::now());
+        for (source, feed) in samples {
+            a.feeds
+                .feeds
+                .insert(source.key(), std::sync::Arc::new(feed));
+            a.prefs.feeds.sources.push(source);
+        }
+        let shown = |a: &mut Atlas| {
+            mark_seen(a);
+            a.feed_view
+                .mentions
+                .update(&a.stocks, &a.feeds.feeds, a.feeds.generation);
+            sort_posts(a, &ctx);
+            let order = a.feed_view.order.as_ref().expect("sorted");
+            order
+                .entries
+                .iter()
+                .map(|(_, slot, post)| order.feeds[*slot].posts[*post].id.clone())
+                .collect::<Vec<_>>()
+        };
+        let (channel, blog) = ("telegram-sample_macro", "naver-sample_value");
+        assert_eq!(shown(&mut a).len(), 5);
+        assert_eq!(new_posts(&a, &a.prefs.feeds.sources[0]), 2);
+
+        // Opening a post reads it: it is no longer new, and the list keeps its place.
+        apply(&mut a, &ctx, Action::Read(channel.into(), "1204".into()));
+        assert_eq!(new_posts(&a, &a.prefs.feeds.sources[0]), 1);
+        apply(&mut a, &ctx, Action::Close);
+        apply(&mut a, &ctx, Action::FreshOnly(true));
+        assert_eq!(shown(&mut a), ["1203", "224500000002"]);
+        // Reading on among the new posts goes on, though each leaves the list once read.
+        apply(&mut a, &ctx, Action::Step(true));
+        a.feed_view.order = None;
+        assert_eq!(shown(&mut a), ["224500000002"]);
+        apply(&mut a, &ctx, Action::Step(true));
+        assert_eq!(
+            a.feed_view.reader,
+            Some((blog.into(), "224500000002".into()))
+        );
+        apply(&mut a, &ctx, Action::Close);
+        apply(&mut a, &ctx, Action::FreshOnly(false));
+
+        // The user's stock is named in one post.
+        apply(&mut a, &ctx, Action::Section(Section::Mine));
+        assert_eq!(shown(&mut a), ["224500000002"]);
+        apply(&mut a, &ctx, Action::Stock(Some("gaon".into())));
+        assert_eq!(shown(&mut a), ["224500000002"]);
+
+        // Kept posts come latest kept first and stay after their source is unfollowed.
+        apply(&mut a, &ctx, Action::Later(channel.into(), "1199".into()));
+        apply(
+            &mut a,
+            &ctx,
+            Action::Later(blog.into(), "224500000001".into()),
+        );
+        apply(&mut a, &ctx, Action::Remove(channel.into()));
+        apply(&mut a, &ctx, Action::Section(Section::Saved));
+        assert_eq!(shown(&mut a), ["224500000001", "1199"]);
+        apply(&mut a, &ctx, Action::Read(channel.into(), "1199".into()));
+        assert!(open_post(&a).is_some());
+        apply(&mut a, &ctx, Action::Later(channel.into(), "1199".into()));
+        assert_eq!(shown(&mut a), ["224500000001"]);
+        assert!(open_post(&a).is_none());
+
+        // Favourites: the last one taken out leaves the shelf.
+        apply(&mut a, &ctx, Action::Pin(blog.into()));
+        apply(&mut a, &ctx, Action::Section(Section::Pinned));
+        assert_eq!(shown(&mut a).len(), 2);
+        apply(&mut a, &ctx, Action::Pin(blog.into()));
+        assert_eq!(a.feed_view.section, Section::All);
+
+        let source = &a.prefs.feeds.sources[0];
+        assert!(named(source, "가치 노트") && named(source, "SAMPLE_") && !named(source, "매크로"));
+        assert_eq!(
+            (badge_text(99), badge_text(100)),
+            ("99".into(), "99+".into())
+        );
     }
 }

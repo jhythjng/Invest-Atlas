@@ -10,7 +10,7 @@ use eframe::egui;
 use scraper::{ElementRef, Html, Selector};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fs,
     path::{Path, PathBuf},
     sync::{mpsc, Arc, Mutex},
@@ -78,6 +78,9 @@ pub struct Source {
     /// Rules that judged the topic (`feeds_topics::RULES`); 0 means never judged.
     #[serde(skip_serializing_if = "is_zero")]
     pub judged: u32,
+    /// The user keeps the source among the favourites.
+    #[serde(skip_serializing_if = "is_false")]
+    pub pinned: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -156,6 +159,103 @@ pub struct Preferences {
     /// The post list shows only posts that are new on this visit.
     #[serde(skip_serializing_if = "is_false")]
     pub fresh_only: bool,
+    /// Posts kept to read later, newest kept first. Each holds its own copy, so it stays
+    /// after it drops out of the cache or its source is unfollowed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saved: Vec<Saved>,
+    /// Posts opened in the reader, by source key; the last [`KEEP`] of each source.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub read: BTreeMap<String, Vec<String>>,
+    /// The post list shows titles alone.
+    #[serde(skip_serializing_if = "is_false")]
+    pub titles_only: bool,
+    /// Order of the source list: 0 as added, 1 most new posts first, 2 by name.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub order: u32,
+}
+
+/// A post kept to read later, with the source it came from.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub source: Source,
+    pub post: Post,
+    pub at: Option<DateTime<Utc>>,
+}
+
+/// Posts kept to read later at most; the oldest make room.
+pub const SAVED: usize = 300;
+/// Longest full text, in bytes, stored with a kept post.
+const BODY: usize = 24 * 1024;
+
+impl Preferences {
+    pub fn is_read(&self, key: &str, id: &str) -> bool {
+        self.read
+            .get(key)
+            .is_some_and(|read| read.iter().any(|known| known == id))
+    }
+
+    /// Records an opened post. Returns true when it was not read before.
+    pub fn mark_read(&mut self, key: &str, id: &str) -> bool {
+        if self.is_read(key, id) {
+            return false;
+        }
+        let read = self.read.entry(key.to_owned()).or_default();
+        read.push(id.to_owned());
+        if read.len() > KEEP {
+            read.remove(0);
+        }
+        true
+    }
+
+    pub fn kept(&self, key: &str, id: &str) -> Option<&Saved> {
+        self.saved
+            .iter()
+            .find(|saved| saved.post.id == id && saved.source.key() == key)
+    }
+
+    /// Stores a full text read after its post was kept. Returns true when it was added.
+    pub fn keep_body(&mut self, key: &str, post: &Post) -> bool {
+        let Some(body) = post.body.as_ref().filter(|body| body.len() <= BODY) else {
+            return false;
+        };
+        let kept = self.saved.iter_mut().find(|saved| {
+            saved.post.body.is_none() && saved.post.id == post.id && saved.source.key() == key
+        });
+        match kept {
+            Some(saved) => {
+                saved.post.body = Some(body.clone());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Keeps a post to read later, or lets go of one already kept. Returns true when kept.
+    pub fn toggle_saved(&mut self, source: &Source, post: &Post) -> bool {
+        let key = source.key();
+        let before = self.saved.len();
+        self.saved
+            .retain(|saved| saved.post.id != post.id || saved.source.key() != key);
+        if self.saved.len() != before {
+            return false;
+        }
+        let mut post = post.clone();
+        // The settings are written whole each time, so a very long text is read again instead.
+        if post.body.as_ref().is_some_and(|body| body.len() > BODY) {
+            post.body = None;
+        }
+        self.saved.insert(
+            0,
+            Saved {
+                source: source.clone(),
+                post,
+                at: Some(Utc::now()),
+            },
+        );
+        self.saved.truncate(SAVED);
+        true
+    }
 }
 
 /// The card a channel shows for a shared link.
@@ -1095,6 +1195,8 @@ pub(crate) struct Feeds {
     /// Blog posts whose full text is being read: (source key, post id).
     pub reading: HashSet<(String, String)>,
     pub body_errors: HashMap<(String, String), Failure>,
+    /// Full texts of kept posts that are no longer in their source's cache.
+    pub bodies: HashMap<(String, String), String>,
     /// When each source was last marked read on this visit; earlier posts show as new.
     pub marks: HashMap<String, Option<DateTime<Utc>>>,
     /// Sources sent for download since `loading` was last empty, for the progress count.
@@ -1126,6 +1228,7 @@ impl Feeds {
             bulk: None,
             reading: HashSet::new(),
             body_errors: HashMap::new(),
+            bodies: HashMap::new(),
             marks: HashMap::new(),
             round: 0,
             tx,
@@ -1213,7 +1316,13 @@ impl Feeds {
                     match result {
                         Ok(body) => {
                             self.body_errors.remove(&task);
-                            if let Some(shared) = self.feeds.get_mut(&key) {
+                            let cached = self
+                                .feeds
+                                .get(&key)
+                                .is_some_and(|feed| feed.posts.iter().any(|p| p.id == id));
+                            if !cached {
+                                self.bodies.insert(task, body);
+                            } else if let Some(shared) = self.feeds.get_mut(&key) {
                                 let feed = Arc::make_mut(shared);
                                 if let Some(post) = feed.posts.iter_mut().find(|p| p.id == id) {
                                     post.body = Some(body);
@@ -1587,7 +1696,7 @@ pub(crate) fn sample(now: DateTime<Utc>) -> Vec<(Source, Feed)> {
                 url: "https://blog.naver.com/sample_value/224500000002".into(),
                 time: hours(8),
                 title: "배당 성장주 점검: 현금흐름과 배당성향".into(),
-                text: "최근 3년 동안 잉여현금흐름이 꾸준히 늘어난 기업을 골라 배당성향과 함께 비교했습니다. 이익이 줄어도 배당을 늘린 기업은 따로 표시했습니다".into(),
+                text: "최근 3년 동안 잉여현금흐름이 꾸준히 늘어난 기업을 골라 배당성향과 함께 비교했습니다. 이익이 줄어도 배당을 늘린 기업은 따로 표시했습니다. 가온소재는 다음 분기 현금흐름을 다시 봅니다".into(),
                 category: "기업 분석".into(),
                 tags: vec!["배당".into(), "현금흐름".into()],
                 media: 2,
@@ -1868,6 +1977,7 @@ mod tests {
             topic: Some(Topic::Macro),
             starter: 0,
             fresh_only: false,
+            ..Preferences::default()
         })
         .expect("serialize");
         let back: Preferences = serde_json::from_str(&saved).expect("round trip");
@@ -2061,6 +2171,38 @@ mod tests {
                 (Platform::Naver, "trip_log".to_owned(), Some(Topic::Other)),
             ]
         );
+    }
+
+    #[test]
+    fn kept_and_read_posts_survive_and_old_settings_still_load() -> Result<()> {
+        let samples = sample(Utc::now());
+        let (source, feed) = &samples[0];
+        let key = source.key();
+        let mut prefs: Preferences = serde_json::from_str(r#"{"filter":1}"#)?;
+        // Nothing new is written until it is used, so older versions read the same settings.
+        let plain = serde_json::to_string(&prefs)?;
+        for field in ["saved", "read", "titles_only", "order"] {
+            assert!(!plain.contains(field), "{field}");
+        }
+        assert!(prefs.mark_read(&key, "1204") && !prefs.mark_read(&key, "1204"));
+        for id in 0..KEEP {
+            prefs.mark_read(&key, &format!("n{id}"));
+        }
+        assert_eq!(prefs.read[&key].len(), KEEP);
+        assert!(!prefs.is_read(&key, "1204") && prefs.is_read(&key, "n0"));
+        assert!(prefs.toggle_saved(source, &feed.posts[0]));
+        assert!(prefs.toggle_saved(source, &feed.posts[1]));
+        let again: Preferences = serde_json::from_str(&serde_json::to_string(&prefs)?)?;
+        assert_eq!(again, prefs);
+        assert_eq!(again.saved[0].post, feed.posts[1]);
+        let mut read = feed.posts[1].clone();
+        assert!(!prefs.keep_body(&key, &read));
+        read.body = Some("본문".into());
+        assert!(prefs.keep_body(&key, &read) && !prefs.keep_body(&key, &read));
+        assert_eq!(prefs.saved[0].post.body.as_deref(), Some("본문"));
+        assert!(!prefs.toggle_saved(source, &feed.posts[1]));
+        assert!(prefs.kept(&key, "1203").is_none() && prefs.kept(&key, "1204").is_some());
+        Ok(())
     }
 
     #[test]

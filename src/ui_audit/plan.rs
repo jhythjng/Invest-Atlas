@@ -1996,8 +1996,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                     false,
                     vec![
                         step("list", Open(View::Main(Page::Feeds)), "최근 글"),
-                        // Folding the macro heading leaves the other topics in view.
-                        step("fold", Click("거시·시황 묶음"), "검토용 가치투자 노트"),
+                        step("macro", Click("거시·시황"), "거시·시황 최근 글"),
                         step(
                             "topic",
                             Click("기업분석·가치투자"),
@@ -2018,9 +2017,21 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                     "bundled",
                     false,
                     vec![
-                        step("bundled", Open(View::FeedsTopics), "반도체·IT 묶음"),
-                        // Wide windows fold the heading; narrow ones, where it starts folded, open it.
-                        step("fold", Click("반도체·IT 묶음"), "바이오·헬스케어 묶음"),
+                        step("bundled", Open(View::FeedsTopics), "최근 글"),
+                        // Wide windows fold a heading; narrow ones, without headings, pick a topic.
+                        if primary.0 < 1024 {
+                            step("fold", Click("바이오·헬스케어"), "바이오·헬스케어 최근 글")
+                        } else {
+                            step("fold", Click("반도체·IT 묶음"), "바이오·헬스케어 묶음")
+                        },
+                        step("every", Click("전체"), "최근 글"),
+                        // Among many sources, one is found by its name.
+                        step("find", Click("feed-source-search"), "구독 찾기"),
+                        step(
+                            "found",
+                            Paste("바이오 3"),
+                            "검토용 바이오·헬스케어 블로그 3",
+                        ),
                     ],
                 );
                 add_detail(
@@ -2067,6 +2078,35 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                             Click("모든 글 보기"),
                             "배당 성장주 점검: 현금흐름과 배당성향",
                         ),
+                    ],
+                );
+                // Posts kept for later, those naming the user's stocks, and a favourite source.
+                add_detail(
+                    "shelves",
+                    true,
+                    vec![
+                        step("list", Open(View::Main(Page::Feeds)), "최근 글"),
+                        step(
+                            "row",
+                            ScrollTo("미국 10년물 금리 4.1% 하회"),
+                            "미국 10년물 금리 4.1% 하회",
+                        ),
+                        step("keep", Click("책갈피"), "나중에 읽기에 담았습니다"),
+                        step("later", Click("나중에 읽기"), "미국 10년물 금리 4.1% 하회"),
+                        step("mine", Click("내 종목 글"), "내 종목 전체"),
+                        step(
+                            "stock",
+                            Click("가온소재"),
+                            "배당 성장주 점검: 현금흐름과 배당성향",
+                        ),
+                        // A narrow window lists the sources beside 모든 글 only.
+                        step("sources", Click("모든 글"), "최근 글"),
+                        step("source", Click("검토용 가치투자 노트"), "블로그 열기"),
+                        step("pin", Click("즐겨찾기에 추가"), "블로그 열기"),
+                        step("pinned", Click("즐겨찾기"), "즐겨찾기 구독의 글"),
+                        step("all", Click("모든 글"), "최근 글"),
+                        step("titles", Click("제목만"), "미국 10년물 금리 4.1% 하회"),
+                        step("menu", Click("글 메뉴"), "원문 주소 복사"),
                     ],
                 );
                 add_detail(

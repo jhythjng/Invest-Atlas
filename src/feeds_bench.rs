@@ -166,12 +166,51 @@ fn six_hundred_sixty_sources() {
         "fresh caches must not be fetched"
     );
 
+    // 목록 정렬은 글만 바뀌면 400ms에 한 번이므로, 모든 글이 들어간 뒤에 잰다.
+    std::thread::sleep(Duration::from_millis(450));
+    // 내 종목 40개의 이름을 모든 글에서 찾는다. 한 프레임에 조금씩 나눠 한다.
+    app.stocks = (0..40)
+        .map(|index| crate::domain::Stock {
+            name: match index {
+                0 => "양극재".into(),
+                1 => "화장품".into(),
+                _ => format!("검토기업{index}"),
+            },
+            ..Default::default()
+        })
+        .collect();
+    let mut scan = Frames(Vec::new());
+    let started = Instant::now();
+    loop {
+        scan.0.push(run(&mut app));
+        if crate::feeds_view::scanned(&mut app) {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "scan did not finish"
+        );
+    }
+    println!(
+        "[mentions] 40 stocks · done after {} · {}",
+        ms(started.elapsed()),
+        scan.summary()
+    );
+
     // 2. 화면: 텔레 블로그 전체 목록을 그대로 그린다.
     let mut render = Frames(Vec::new());
     for _ in 0..40 {
         render.0.push(run(&mut app));
     }
     println!("[render] feeds page, all sources · {}", render.summary());
+
+    crate::feeds_view::show_rows(&mut app, 1200);
+    let mut long = Frames(Vec::new());
+    for _ in 0..40 {
+        long.0.push(run(&mut app));
+    }
+    println!("[render] 1200 rows opened · {}", long.summary());
+    crate::feeds_view::show_rows(&mut app, 0);
 
     // 3. 30분마다 새 글 확인: 모두 오래된 것으로 보고 한 번에 확인한다.
     app.feeds.refresh();
