@@ -9,6 +9,7 @@
     "heatmap": [960, 720],
     "other": [960, 600]
   },
+  "column": { "line": 2.3, "time": 2.3, "bar": 2.2, "pie": 2.4, "scatter": 2, "heatmap": 2, "other": 1.9 },
   "maximum": { "chart": 1280, "table": 1280, "image": 1000 },
   "bounds": { "chartWidth": [180, 2560], "chartHeight": [120, 1400], "ratio": [0.2, 6] },
   "horizontalRows": { "rowHeight": 28, "surround": 116, "heightLimit": 1400 }

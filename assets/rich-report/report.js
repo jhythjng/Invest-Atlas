@@ -13,7 +13,6 @@ let presentation = mode === "edit" ? "split" : "view", summary = "", initializin
 const host = (kind, fields = {}) => {
   if (embedded) window.ipc.postMessage(JSON.stringify({kind, ...fields}));
 };
-const palette = ["#527edc", "#29978d", "#d58338", "#8b6acc", "#cb596e", "#5d8da6", "#759b41"];
 const richNames = new Map([["echarts","차트"], ["mermaid","다이어그램"], ["calculator","계산기"], ["latex","수식"], ["math","수식"], ["svg","SVG 이미지"]]);
 const md = window.markdownit({html: true, linkify: true}).use(window.markdownitFootnote);
 function detailsMarkup(raw) {
@@ -47,6 +46,7 @@ let activeCharts = [], workingBlock = null, diagramNumber = 0;
 let diagramTask = Promise.resolve();
 const lazyBlocks = new Map();
 const chartMounts = new Map();
+const visualMounts = new Map();
 const chartStates = new WeakMap();
 const chartLayouts = new Map();
 let chartViews = {};
@@ -57,10 +57,24 @@ let chartSaveTask = Promise.resolve();
 function placeChart(panel) {
   const {plan, key} = chartLayouts.get(panel);
   const view = chartViews[key];
-  const {width, ratio} = AtlasVisualLayout.size(visualPolicy, plan, visualPreferences, view);
   const section = panel.parentElement;
   section.classList.add("chart-frame");
   section.dataset.chartType = plan.type;
+  section.toggleAttribute("data-column", Boolean(plan.column));
+  if (plan.column) {
+    const {scale, ratio, height, free} = AtlasVisualLayout.column(plan, visualPreferences, view);
+    // The setting's own default leaves the width to the text.
+    const cap = view?.fit || visualPreferences.chartMaximum === visualPolicy.maximum.chart
+      ? visualPolicy.bounds.chartWidth[1] : visualPreferences.chartMaximum;
+    section.toggleAttribute("data-free", free);
+    section.toggleAttribute("data-rows", height !== undefined);
+    section.style.setProperty("--visual-scale", scale);
+    section.style.setProperty("--visual-cap", cap + "px");
+    section.style.setProperty("--visual-ratio", ratio);
+    section.style.setProperty("--visual-height", (height ?? 0) + "px");
+    return;
+  }
+  const {width, ratio} = AtlasVisualLayout.size(visualPolicy, plan, visualPreferences, view);
   section.dataset.visualWidth = width;
   section.style.setProperty("--visual-width", width + "px");
   section.style.setProperty("--visual-ratio", ratio);
@@ -125,6 +139,59 @@ function chartSizeMenu(panel) {
   menu.append(element("summary", "차트 크기"), controls);
   return menu;
 }
+
+// What a chart is drawn with: the post's text size, the app's colours and its
+// typeface. Paper and saved pictures use a typeface every reader has.
+const plainFace = '"Malgun Gothic", "Noto Sans CJK KR", sans-serif';
+const paper = {surface: "#ffffff", subtle: "#f4f6fa", ink: "#151d29", muted: "#3e5064", border: "#d5dce7"};
+let marketColors = {};
+let chartStyle = "";
+function chartLook(picture = false) {
+  const printing = Boolean(printPreferences);
+  const style = getComputedStyle(document.documentElement);
+  const colors = printing ? paper : Object.fromEntries(Object.keys(paper).map(name =>
+    [name, style.getPropertyValue("--" + name).trim() || paper[name]]));
+  return {
+    dark: dark && !printing, size: AtlasChartLook.labelSize(fontSize), colors,
+    family: printing || picture ? plainFace : getComputedStyle(report).fontFamily,
+    up: marketColors.up ?? "#e2555a", down: marketColors.down ?? "#3f7fd9",
+  };
+}
+echarts.registerLocale("KO", AtlasChartLook.korean);
+function newChart(target, look, options = {}) {
+  return echarts.init(target, AtlasChartLook.theme(look), {renderer: "svg", locale: "KO", ...options});
+}
+
+/** Charts and diagrams are drawn again when what they are drawn with changes. */
+function restyleCharts() {
+  const style = JSON.stringify(chartLook());
+  if (style === chartStyle || chartStyle === "") return;
+  chartStyle = style;
+  for (const chart of activeCharts.slice()) {
+    const mount = visualMounts.get(chart.getDom());
+    if (!mount) continue;
+    putAway(chart);
+    mount();
+  }
+  const colors = JSON.stringify(chartLook().colors);
+  for (const [panel, mount] of visualMounts) {
+    if (panel.dataset.drawnWith && panel.dataset.drawnWith !== colors) mount();
+  }
+}
+
+/** Takes a chart off the page, keeping what was chosen in it. */
+function putAway(chart) {
+  const panel = chart.getDom();
+  const configuration = chart.getOption();
+  chartStates.set(panel, {
+    selection: configuration.legend?.[0]?.selected,
+    zoom: configuration.dataZoom?.map(({start, end}) => ({start, end})),
+  });
+  chart.dispose();
+  activeCharts.splice(activeCharts.indexOf(chart), 1);
+  panel.replaceChildren();
+}
+
 const lazyObserver = new IntersectionObserver(entries => {
   for (const entry of entries) if (entry.isIntersecting) activateBlock(entry.target);
 }, {rootMargin:"650px 0px"});
@@ -146,14 +213,7 @@ function trimChartCache() {
   });
   for (const chart of offscreen.slice(0, activeCharts.length - 24)) {
     const panel = chart.getDom();
-    const configuration = chart.getOption();
-    chartStates.set(panel, {
-      selection: configuration.legend?.[0]?.selected,
-      zoom: configuration.dataZoom?.map(({start, end}) => ({start, end})),
-    });
-    chart.dispose();
-    activeCharts.splice(activeCharts.indexOf(chart), 1);
-    panel.replaceChildren();
+    putAway(chart);
     panel.className = "pending pending-chart";
     lazyBlocks.set(panel, chartMounts.get(panel));
     lazyObserver.observe(panel);
@@ -178,6 +238,7 @@ function resizeCharts() {
       }
     }
     expandedChart?.resize();
+    fitTables();
   });
 }
 
@@ -467,6 +528,16 @@ function chartOptions(raw) {
   const axes = initial.some(series => series.coordinateSystem === "cartesian2d" ||
     (!series.coordinateSystem && cartesianTypes.has(series.type)));
   const heatmap = initial.find(series => series.type === "heatmap");
+  const size = AtlasChartLook.labelSize(fontSize);
+  AtlasChartLook.scaleText(validated.options, size);
+  const title = AtlasChartLook.takeTitle(validated.options, root);
+  const count = AtlasChartLook.points(root, initial);
+  const {pies, beside} = AtlasChartLook.marks(root, initial, count);
+  const named = pies ? [] : initial.filter(series => series.name);
+  // One series is named by the title; a pie's slices are named beside them.
+  const legend = root.legend === undefined
+    ? !(pies && count <= 10) && !(initial.length === 1 && title) && (pies || named.length > 0)
+    : root.legend !== false && [root.legend].flat().some(item => item?.show !== false);
   if (axes) {
     const hasYCategory = [root.yAxis].flat().some(axis => axis?.type === "category");
     const hasX = root.xAxis != null;
@@ -482,28 +553,30 @@ function chartOptions(raw) {
     }
     if (root.dataZoom === undefined) {
       const zoomAxis = hasYCategory && !heatmap ? {yAxisIndex:0} : {xAxisIndex:0};
-      root.dataZoom = [
-        {type:"inside", ...zoomAxis, zoomOnMouseWheel:"ctrl", moveOnMouseWheel:false},
-        {type:"slider", ...zoomAxis, ...(zoomAxis.yAxisIndex === 0 ? {width:14,right:8} : {height:16,bottom:12})},
-      ];
+      root.dataZoom = [{type:"inside", ...zoomAxis, zoomOnMouseWheel:"ctrl", moveOnMouseWheel:false}];
+      // The range bar comes with charts that have more than fits at a glance.
+      if (count > (zoomAxis.yAxisIndex === 0 ? 45 : 30)) root.dataZoom.push(
+        {type:"slider", ...zoomAxis, ...(zoomAxis.yAxisIndex === 0 ? {width:14,right:8} : {height:18,bottom:12})});
     }
-    const hasSlider = [root.dataZoom].flat().some(zoom =>
-      zoom?.type === "slider" && zoom.show !== false && zoom.yAxisIndex == null);
-    root.grid ??= {left: 14, right: 44, top: root.title ? 82 : 51, bottom: hasSlider ? 45 : 17, containLabel:true};
+    const slider = upright => [root.dataZoom].flat().some(zoom =>
+      zoom?.type === "slider" && zoom.show !== false && (zoom.yAxisIndex != null) === upright);
+    root.grid ??= AtlasChartLook.grid(root, {size, title: Boolean(root.title), legend, slider: slider(false), vertical: slider(true), beside});
   }
   if (!Array.isArray(root.legend)) {
-    root.legend = root.legend === false ? {show: false}
-      : {type: "scroll", top: root.title ? 43 : 10, ...root.legend};
+    const top = root.title ? Math.round(size * 2.8) : 8;
+    root.legend = root.legend === false || !legend && root.legend === undefined ? {show: false}
+      : {type: "scroll", top, ...(root.legend?.left ?? root.legend?.right ?? root.legend?.x) === undefined ? {left: 14} : {}, ...root.legend};
+    // Room the author left for a title that now stands above the chart.
+    if (title && Number.isFinite(root.legend.top) && root.legend.top <= 60) root.legend.top = top;
   }
   if (!Array.isArray(root.tooltip)) {
     const tooltip = root.tooltip;
     root.tooltip = {trigger: axes && !heatmap && !initial.some(series => ["scatter","effectScatter"].includes(series.type)) ? "axis" : "item",
       ...tooltip, show: tooltip !== false && tooltip?.show !== false, renderMode: "richText", confine: true};
   }
-  root.color ??= palette;
   root.backgroundColor ??= "transparent";
   root.animation ??= false;
-  return {...validated, root, initial};
+  return {...validated, root, initial, title};
 }
 
 const exportIcon = "path://M8 1v10M3 7l5 5 5-5M1 12v3h14v-3";
@@ -627,9 +700,8 @@ function svgFileName(prefix, type) {
 }
 
 function exportSvg(target, title, type) {
-  const svg = target.querySelector("svg");
-  if (!svg) throw new Error("차트 렌더링이 끝난 후 내보내세요.");
-  const serialized = new XMLSerializer().serializeToString(svg);
+  const serialized = chartPicture(target);
+  if (!serialized) throw new Error("차트 렌더링이 끝난 후 내보내세요.");
   if (type === "svg") {
     download(svgFileName(title, type), serialized, "image/svg+xml");
     return;
@@ -659,9 +731,43 @@ function exportSvg(target, title, type) {
   image.src = url;
 }
 
+/** The chart's title stands in the frame's head, where a chart without one
+    says 차트. */
+function setChartHeading(panel, heading) {
+  const label = panel.parentElement.querySelector(".block-head strong");
+  label.textContent = heading?.text || richNames.get("echarts");
+  label.classList.toggle("block-title", Boolean(heading));
+  panel.dataset.title = heading?.text ?? "";
+  label.parentElement.querySelector(".block-subtitle")?.remove();
+  if (heading?.subtext) label.after(element("span", heading.subtext, "block-subtitle"));
+}
+
+/** A chart as a picture of its own: its title, the surface behind it, and a
+    typeface that is there wherever the file is opened. */
+function chartPicture(panel) {
+  const original = echarts.getInstanceByDom(panel);
+  if (!original) return null;
+  // The drawing sets a face's name in an attribute as it is, so a double
+  // quote in it would break the file.
+  const family = plainFace.replaceAll('"', "'");
+  const look = {...chartLook(true), family}, width = original.getWidth(), height = original.getHeight();
+  const chart = newChart(null, look, {ssr: true, width, height});
+  let drawing;
+  try {
+    chart.setOption({...AtlasChartLook.setFace(original.getOption(), family), animation: false});
+    drawing = chart.renderToSVGString();
+  } finally { chart.dispose(); }
+  const title = panel.dataset.title, top = title ? Math.round(look.size * 2.8) : 0;
+  const escape = text => md.utils.escapeHtml(text);
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height + top}" viewBox="0 0 ${width} ${height + top}">`
+    + `<rect width="100%" height="100%" fill="${escape(look.colors.surface)}"/>`
+    + (title ? `<text x="14" y="${Math.round(look.size * 1.9)}" fill="${escape(look.colors.ink)}" font-family="${escape(family)}" font-size="${Math.round(look.size * 1.25)}" font-weight="600">${escape(title)}</text>` : "")
+    + `<g transform="translate(0 ${top})">${drawing}</g></svg>`;
+}
+
 function renderChart(panel, actions, block) {
   panel.className = "chart";
-  const {options, root, initial, dimensions, warnings, warningCount} = chartOptions(block.content);
+  const {options, root, initial, dimensions, warnings, warningCount, title: heading} = chartOptions(block.content);
   const layout = chartLayouts.get(panel);
   layout.plan = AtlasVisualLayout.plan(visualPolicy, root, initial, dimensions);
   placeChart(panel);
@@ -671,9 +777,10 @@ function renderChart(panel, actions, block) {
   if (state?.zoom) [root.dataZoom].flat().forEach((entry, index) => {
     if (entry && state.zoom[index]) Object.assign(entry, state.zoom[index]);
   });
-  const title = [root.title].flat()[0]?.text || "atlas-chart";
+  const title = heading?.text || [root.title].flat()[0]?.text || "atlas-chart";
+  setChartHeading(panel, heading);
   prepareChartRuntime(options, panel, block, title);
-  const chart = echarts.init(panel, dark ? "dark" : null, {renderer: "svg"});
+  const chart = newChart(panel, chartLook());
   try {
     chart.setOption(options);
   } catch (error) {
@@ -697,7 +804,7 @@ function renderChart(panel, actions, block) {
       const content = element("div", undefined, "expanded-chart");
       content.style.setProperty("--expanded-ratio", original.getWidth() / original.getHeight());
       enlarge(title, content);
-      expandedChart = echarts.init(content, dark ? "dark" : null, {renderer:"svg"});
+      expandedChart = newChart(content, chartLook());
       expandedChart.setOption(original.getOption());
     }),
     ...(!readOnly && draftPreview === null && !block.adapted ? [button("데이터 편집", () => editBlock(block, true))] : []),
@@ -711,12 +818,71 @@ function renderChart(panel, actions, block) {
   );
 }
 
-async function renderDiagram(panel, block) {
+/** Diagrams in the app's colours: its card for boxes, its ink for words. */
+function diagramLook() {
+  const {dark: night, colors: {surface, subtle, ink, muted, border}} = chartLook();
+  const palette = AtlasChartLook.palettes[night ? "dark" : "light"];
+  const mix = (color, part) => {
+    const parts = value => [1, 3, 5].map(at => parseInt(value.slice(at, at + 2), 16));
+    const [from, to] = [parts(surface), parts(color)];
+    return "#" + from.map((value, i) => Math.round(value + (to[i] - value) * part).toString(16).padStart(2, "0")).join("");
+  };
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (![surface, subtle, ink, muted, border].every(value => hex.test(value))) return {theme: night ? "dark" : "neutral"};
+  const series = Object.fromEntries(palette.flatMap((color, i) => [
+    ["pie" + (i + 1), color], ["cScale" + i, mix(color, .4)], ["cScaleLabel" + i, ink], ["git" + i, mix(color, .55)], ["gitBranchLabel" + i, ink],
+  ]));
+  return {theme: "base", themeVariables: {
+    darkMode: night, background: surface, fontFamily: plainFace, fontSize: "16px",
+    primaryColor: subtle, primaryTextColor: ink, primaryBorderColor: mix(ink, .45), lineColor: muted, textColor: ink,
+    secondaryColor: mix(palette[0], .22), secondaryTextColor: ink, secondaryBorderColor: border,
+    tertiaryColor: mix(palette[2], .18), tertiaryTextColor: ink, tertiaryBorderColor: border,
+    noteBkgColor: mix(palette[3], .2), noteTextColor: ink, noteBorderColor: border, edgeLabelBackground: surface,
+    clusterBkg: mix(ink, .03), clusterBorder: border, titleColor: ink, pieTitleTextColor: ink, pieLegendTextColor: ink,
+    pieSectionTextColor: "#ffffff", pieStrokeColor: surface, pieOuterStrokeColor: border, pieOpacity: "1",
+    quadrant1Fill: mix(ink, .04), quadrant2Fill: mix(ink, .07), quadrant3Fill: mix(ink, .04), quadrant4Fill: mix(ink, .07),
+    quadrantPointFill: palette[0], quadrantPointTextFill: ink, quadrantTitleFill: ink, quadrantXAxisTextFill: muted, quadrantYAxisTextFill: muted,
+    gridColor: border, sectionBkgColor: mix(ink, .04), altSectionBkgColor: surface, sectionBkgColor2: mix(ink, .04),
+    taskBkgColor: mix(palette[0], .45), taskBorderColor: palette[0], taskTextColor: ink, taskTextLightColor: ink, taskTextDarkColor: ink, taskTextOutsideColor: ink,
+    activeTaskBkgColor: mix(palette[1], .45), activeTaskBorderColor: palette[1], doneTaskBkgColor: mix(ink, .15), doneTaskBorderColor: border,
+    critBkgColor: mix(palette[7], .45), critBorderColor: palette[7], todayLineColor: palette[1],
+    xyChart: {backgroundColor: surface, titleColor: ink, xAxisLabelColor: muted, xAxisTitleColor: muted, xAxisTickColor: border, xAxisLineColor: border,
+      yAxisLabelColor: muted, yAxisTitleColor: muted, yAxisTickColor: border, yAxisLineColor: border, plotColorPalette: palette.join(",")},
+    ...series,
+  }, themeCSS: `.grid .tick line { stroke: ${border}; opacity: 1; } .grid .tick text { font-size: 12px; fill: ${muted}; } .section-root text { text-anchor: middle; }`};
+}
+
+const diagramOptions = () => ({
+  startOnLoad: false, securityLevel: "strict", ...diagramLook(),
+  htmlLabels: false, flowchart: {htmlLabels: false},
+  gantt: {useWidth: 960, fontSize: 14, sectionFontSize: 14, barHeight: 28, barGap: 8, topPadding: 60, leftPadding: 110},
+  maxTextSize: 28000, maxEdges: 500,
+  secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "maxEdges", "themeCSS"],
+});
+
+// One at a time: a plan's dates are a setting of the whole drawing library.
+let diagramTurn = Promise.resolve();
+function renderDiagram(panel, block) {
+  const turn = diagramTurn.then(() => drawDiagram(panel, block));
+  diagramTurn = turn.catch(() => {});
+  return turn;
+}
+
+async function drawDiagram(panel, block) {
   if (block.content.length > 28000) throw new Error("Mermaid 블록이 너무 큽니다. 다이어그램을 나누세요.");
   // Settings lines are left out (the reader keeps its own safe settings).
   const content = mermaidSource(block.content);
   panel.className = "diagram";
-  panel.textContent = "다이어그램을 그리는 중…";
+  if (!panel.dataset.drawnWith) panel.textContent = "다이어그램을 그리는 중…";
+  panel.dataset.drawnWith = JSON.stringify(chartLook().colors);
+  // Dates in full run into each other: the year is left out of a plan within
+  // about seven months, and the day out of a longer one.
+  mermaid.initialize(diagramOptions());
+  if (/^\s*gantt\b/m.test(content)) {
+    const days = (content.match(/\d{4}-\d{2}-\d{2}/g) ?? []).map(Date.parse).filter(Number.isFinite);
+    const span = days.length ? (Math.max(...days) - Math.min(...days)) / 864e5 : 0;
+    mermaid.initialize({...diagramOptions(), gantt: {...diagramOptions().gantt, axisFormat: span > 210 ? "%Y-%m" : "%m/%d"}});
+  }
   let svg;
   try {
     ({svg} = await mermaid.render("atlas-diagram-" + (++diagramNumber), content));
@@ -737,7 +903,11 @@ async function renderDiagram(panel, block) {
   // most of the window), so a small diagram is not blown up to the full width.
   const natural = Number(/max-width:\s*([\d.]+)px/.exec(text)?.[1] ??
     /viewBox="[\d.-]+\s+[\d.-]+\s+([\d.]+)/.exec(text)?.[1]);
-  if (natural > 0) img.style.width = Math.round(natural * 1.15) + "px";
+  // Its words, drawn at 16, come out at the size of the post's text.
+  if (natural > 0) {
+    img.dataset.natural = natural;
+    img.style.width = `calc(${natural}px * var(--diagram-scale, 1.15))`;
+  }
   img.classList.add("diagram-image");
   panel.replaceChildren(img);
   enableImageZoom(img);
@@ -1016,6 +1186,9 @@ function readerElements() {
         if (cell.tagName !== "TD" || !value || /^[—–-]$/.test(value)) continue;
         const counts = numericByColumn[cell.cellIndex] ??= [0, 0];
         counts[0]++;
+        if (value.split(/\s+/).some(word => word.length > 28)) cell.classList.add("long-word");
+        else if (value.length > 22) cell.classList.add("prose-cell");
+        else if (value.length > 9 && /\s/.test(value) && cell.tagName === "TD") cell.classList.add("phrase-cell");
         if (/^\(?[+−-]?(?:[$€₩]|KRW |USD )?[0-9][0-9,.]*(?:\s?(?:%|x|배|원|억|조|bps|p))?\)?$/iu.test(value)) {
           cell.classList.add("numeric");
           if (!cell.style.textAlign) cell.classList.add("numeric-right");
@@ -1028,6 +1201,14 @@ function readerElements() {
       if (counts?.[0] && counts[0] === counts[1] && !cell.style.textAlign) cell.classList.add("numeric-right");
       cell.scope = "col";
     }
+    // A dash in a column of numbers stands where the numbers stand.
+    for (const row of table.tBodies[0]?.rows ?? []) {
+      for (const cell of row.cells) {
+        const counts = numericByColumn[cell.cellIndex];
+        if (counts?.[0] && counts[0] === counts[1] && !cell.style.textAlign) cell.classList.add("numeric-right");
+      }
+    }
+    pane.classList.toggle("tall", table.rows.length > 30);
     function chooseRow(event) {
       const row = event.target.closest("tbody tr");
       if (row && !event.target.closest("a") && !window.getSelection()?.toString()) {
@@ -1058,6 +1239,30 @@ function readerElements() {
   for (const img of report.querySelectorAll("img")) enableImageZoom(img);
 }
 
+/** A table wider than the text is set closer when that brings it back to the
+    text's edges, or when it would scroll otherwise; one that scrolls even then
+    keeps its first column in view. Each step reads all tables at once. */
+function fitTables() {
+  if (window.matchMedia("print").matches) return;
+  const panes = [...report.querySelectorAll(".reader-table > .table-pane")];
+  if (!panes.length) return;
+  const measure = list => list.map(pane => ({
+    over: pane.scrollWidth > pane.clientWidth + 1,
+    // Measured against a paragraph's own limit: the least width of the table.
+    wide: pane.parentElement.offsetWidth > parseFloat(getComputedStyle(pane.parentElement).minInlineSize) + 1,
+  }));
+  panes.forEach(pane => pane.classList.remove("dense", "scrolls"));
+  const normal = measure(panes);
+  const tight = panes.filter((_, i) => normal[i].over || normal[i].wide);
+  tight.forEach(pane => pane.classList.add("dense"));
+  const dense = measure(tight);
+  tight.forEach((pane, i) => {
+    const before = normal[panes.indexOf(pane)];
+    pane.classList.toggle("dense", before.over || !dense[i].wide);
+    pane.classList.toggle("scrolls", dense[i].over);
+  });
+}
+
 function enableImageZoom(img) {
     img.addEventListener("click", () => enlarge(img.alt || "이미지", img.cloneNode(false)));
     img.classList.add("zoomable-image");
@@ -1072,6 +1277,7 @@ function renderSvg(panel, xml) {
   if (xml.length > 1024 * 1024) throw new Error("SVG 블록이 너무 큽니다.");
   const image = element("img");
   image.alt = "SVG 이미지";
+  panel.className = "drawing";
   image.src = "data:image/svg+xml;base64," + bytesToBase64(new TextEncoder().encode(cleanSvg(xml, false)));
   panel.append(image);
   enableImageZoom(image);
@@ -1082,9 +1288,11 @@ async function renderReport(body, eager = !embedded) {
   CSS.highlights?.delete("atlas-find");
   CSS.highlights?.delete("atlas-current");
   findMatches = [];
+  chartStyle = JSON.stringify(chartLook());
   lazyObserver.disconnect();
   lazyBlocks.clear();
   chartMounts.clear();
+  visualMounts.clear();
   chartLayouts.clear();
   if (byId("reader-enlargement").open) byId("reader-enlargement").close();
   activeCharts.forEach(chart => chart.dispose());
@@ -1106,6 +1314,7 @@ async function renderReport(body, eager = !embedded) {
   });
   refreshOutline();
   readerElements();
+  fitTables();
   report.querySelectorAll("a[href]").forEach(link => {
     link.rel = "noopener noreferrer";
     const href = link.getAttribute("href");
@@ -1150,11 +1359,6 @@ async function renderReport(body, eager = !embedded) {
     const item = env.math[Number(panel.dataset.tex)];
     if (item) renderTex(panel, item.value, item.display);
   }
-  const diagramOptions = {
-    startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral",
-    htmlLabels: false, flowchart: {htmlLabels: false}, maxTextSize: 28000, maxEdges: 500,
-    secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "maxEdges", "themeCSS"],
-  };
   const jobs = [];
   for (const section of report.querySelectorAll("[data-rich]")) {
     const index = Number(section.dataset.rich);
@@ -1199,7 +1403,7 @@ async function renderReport(body, eager = !embedded) {
         if (n === "mermaid") {
           const task = diagramTask.catch(() => {}).then(async () => {
             if (!panel.isConnected) return;
-            mermaid.initialize(diagramOptions);
+            mermaid.initialize(diagramOptions());
             await renderDiagram(panel, block);
           }).catch(error => { if (panel.isConnected) showFailure(panel, error); });
           diagramTask = task;
@@ -1230,6 +1434,7 @@ async function renderReport(body, eager = !embedded) {
         }
       }
     };
+    if (n === "echarts" || n === "mermaid") visualMounts.set(panel, mount);
     if (!eager && (n === "echarts" || n === "mermaid" || n === "svg")) {
       panel.className = "pending " + (n === "echarts" ? "pending-chart" : "pending-diagram");
       lazyBlocks.set(panel, mount);
@@ -1339,6 +1544,7 @@ function applyFontSize(value) {
   if (!Number.isFinite(value)) return;
   fontSize = Math.min(36, Math.max(14, value));
   document.documentElement.style.setProperty("--report-font-size", fontSize + "px");
+  document.documentElement.style.setProperty("--diagram-scale", String(Math.max(.95, Math.min(1.6, fontSize / 16))));
 }
 
 function setVisualPreferences(preferences = {}) {
@@ -1406,6 +1612,7 @@ function configure(next, nextDark, fullscreen = reportFullscreen, nextFont = fon
     if (active?.isConnected && Number.isFinite(before)) {
       window.scrollBy({top:active.getBoundingClientRect().top - before,behavior:"instant"});
     }
+    restyleCharts();
     resizeCharts();
     updateReadingPosition();
   });
@@ -1425,6 +1632,7 @@ function applyAppLook(preferences) {
     delete root.dataset.appMeasure;
   }
   const look = preferences.look || {};
+  marketColors = {up: look.up, down: look.down};
   const color = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : null;
   for (const name of appColors) {
     const value = readerTheme === "studio" ? color(look[name]) : null;
@@ -1456,6 +1664,7 @@ function printDone(result) {
     configure(printPreferences.mode, printPreferences.dark);
     printPreferences = undefined;
     if (embedded || changed) queueRender(0);
+    else restyleCharts();
   }
   byId("print").disabled = false;
   if (result !== undefined) status(result ? "PDF를 저장했습니다." : "PDF를 저장할 수 없습니다.", !result);
@@ -1922,6 +2131,8 @@ window.atlasReport = {
   document.title = state.title + " · Investment Atlas";
   sourceInput.value = source;
   sourceInput.disabled = false;
+  // Chart labels are measured as they are drawn, so their face comes first.
+  await Promise.race([document.fonts.load('16px "Atlas Pretendard"', "가A1"), new Promise(done => setTimeout(done, 1200))]).catch(() => {});
   applyTheme(state.dark);
   applyFontSize(query.has("font") ? Number(query.get("font")) : 20);
   setSplit(mode === "edit");

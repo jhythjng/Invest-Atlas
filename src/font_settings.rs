@@ -41,6 +41,50 @@ pub(crate) fn set_zoom(a: &mut Atlas, ctx: &egui::Context, zoom: f32) {
     save(a, ctx);
 }
 
+/// 화면 크기 as egui draws it: the chosen zoom, raised on a 4K screen that
+/// Windows shows at a low scale.
+pub(crate) fn factor(a: &Atlas, ctx: &egui::Context) -> f32 {
+    let fit = if a.prefs.layout.screen_fit == Some(false) {
+        1.
+    } else {
+        screen_fit(ctx)
+    };
+    fonts::normalize_zoom(a.prefs.layout.zoom) * fit
+}
+
+/// The screen's width is reported in points of the frame before, so a value
+/// counts only once two frames agree on it.
+fn screen_fit(ctx: &egui::Context) -> f32 {
+    let (monitor, native) = ctx.input(|i| {
+        let view = i.viewport();
+        (view.monitor_size, view.native_pixels_per_point)
+    });
+    let (Some(monitor), Some(native)) = (monitor, native) else {
+        return 1.;
+    };
+    let width = monitor.x.max(monitor.y) * ctx.pixels_per_point();
+    let id = egui::Id::new("screen-fit");
+    ctx.data_mut(|data| {
+        let (last, fit) = data.get_temp::<(f32, f32)>(id).unwrap_or((0., 1.));
+        let fit = if (last - width).abs() < 2. {
+            fonts::screen_fit(width, native)
+        } else {
+            fit
+        };
+        data.insert_temp(id, (width, fit));
+        fit
+    })
+}
+
+/// Follows the window to another screen.
+pub(crate) fn follow_screen(a: &Atlas, ctx: &egui::Context) {
+    let factor = factor(a, ctx);
+    if (ctx.zoom_factor() - factor).abs() > 0.001 {
+        ctx.set_zoom_factor(factor);
+        ctx.request_repaint();
+    }
+}
+
 /// -1 smaller, 0 default, 1 larger.
 pub(crate) fn step(a: &mut Atlas, ctx: &egui::Context, direction: i8) {
     let zoom = match direction {
@@ -474,6 +518,22 @@ pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
         |ui| {
             if let Some(zoom) = zoom_controls(ui, a.prefs.english, a.prefs.layout.zoom) {
                 set_zoom(a, &ctx, zoom);
+            }
+        },
+    );
+    crate::settings::row(
+        ui,
+        a.t("4K 화면 맞춤", "Fit 4K screens"),
+        a.t(
+            "4K 모니터인데 Windows 배율이 150%보다 낮으면 글자가 작아지지 않게 화면 전체를 150%만큼 키웁니다. 배율이 150% 이상이면 그대로입니다.",
+            "On a 4K monitor that Windows shows below 150 %, draws the whole app as at 150 %. No change at 150 % and above.",
+        ),
+        |ui| {
+            let mut on = a.prefs.layout.screen_fit != Some(false);
+            let label = a.t("자동", "Automatic");
+            if theme::check(ui, &mut on, label).changed() {
+                a.prefs.layout.screen_fit = Some(on);
+                save(a, &ctx);
             }
         },
     );

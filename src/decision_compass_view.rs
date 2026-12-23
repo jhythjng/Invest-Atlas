@@ -234,7 +234,7 @@ fn stepper(ui: &mut egui::Ui, colors: Palette, compass: &Compass, step: &mut usi
                     center,
                     Align2::CENTER_CENTER,
                     (index + 1).to_string(),
-                    FontId::proportional(11.),
+                    FontId::proportional(12.),
                     if current { accent } else { colors.muted },
                 );
             }
@@ -786,7 +786,7 @@ fn factor_bars(ui: &mut egui::Ui, colors: Palette, reading: &Reading) {
     }
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.), Sense::hover());
     let painter = ui.painter_at(rect);
-    let small = FontId::proportional(11.5);
+    let small = FontId::proportional(12.);
     painter.text(
         pos2(rect.left() + name_width, rect.center().y),
         Align2::LEFT_CENTER,

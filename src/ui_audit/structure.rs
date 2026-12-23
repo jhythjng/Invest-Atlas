@@ -264,6 +264,28 @@ impl Snapshot {
             .collect()
     }
 
+    /// The first elements that differ between two frames, for a screen that
+    /// does not settle.
+    pub(super) fn moved(&self, now: &Self) -> String {
+        let (before, after) = (self.fingerprint(), now.fingerprint());
+        let changed = |from: &[(&str, [i16; 4])], other: &[(&str, [i16; 4])]| {
+            from.iter()
+                .filter(|item| !other.contains(item))
+                .take(3)
+                .map(|(name, bounds)| {
+                    let name: String = name.chars().take(24).collect();
+                    format!("{name} {bounds:?}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        format!(
+            "[{}] → [{}]",
+            changed(&before, &after),
+            changed(&after, &before)
+        )
+    }
+
     pub(super) fn candidates(&self) -> Vec<String> {
         self.elements.iter().filter(|element| {
             element.enabled == Some(true) && element.clip_reason == Some("control_outside_clip")

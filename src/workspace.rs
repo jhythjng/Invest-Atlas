@@ -65,6 +65,11 @@ pub struct Layout {
     pub reading_width_4k: bool,
     pub financial_table: crate::research_view::FinancialPresentation,
     pub zoom: f32,
+    /// Whether 화면 크기 100 % is raised on a 4K screen that Windows shows at
+    /// a low scale. Files written before it lack it: on unless the zoom had
+    /// been changed by hand.
+    #[serde(default)]
+    pub screen_fit: Option<bool>,
     /// The interface and reading typefaces; empty is the bundled Pretendard.
     #[serde(skip_serializing_if = "crate::fonts::Choice::is_default")]
     pub fonts: crate::fonts::Choice,
@@ -121,6 +126,7 @@ impl Default for Layout {
             reading_width_4k: true,
             financial_table: Default::default(),
             zoom: 1.,
+            screen_fit: Some(true),
             fonts: Default::default(),
             sidebar_expanded: None,
             sidebar_width: 208.,
@@ -409,7 +415,7 @@ pub fn apply_layout(a: &Atlas, ctx: &egui::Context) {
         a.prefs.layout.theme,
         a.prefs.layout.accent,
     );
-    ctx.set_zoom_factor(crate::fonts::normalize_zoom(a.prefs.layout.zoom));
+    ctx.set_zoom_factor(crate::font_settings::factor(a, ctx));
     ctx.style_mut(|s| {
         s.spacing.item_spacing.y = [4., 8., 12.][a.prefs.layout.density.min(2)];
         s.animation_time = if a.prefs.layout.animations { 0.10 } else { 0. };
@@ -2099,7 +2105,7 @@ fn document_row_body(a: &mut Atlas, ui: &mut egui::Ui, d: &Summary, width: f32) 
                 leaf.center_top() + egui::vec2(0., 5.),
                 egui::Align2::CENTER_TOP,
                 day.format("%Y.%m").to_string(),
-                egui::FontId::proportional(10.),
+                egui::FontId::proportional(11.),
                 ink.gamma_multiply(0.8),
             );
             painter.text(

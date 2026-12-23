@@ -414,6 +414,18 @@ pub fn normalize_zoom(zoom: f32) -> f32 {
     }
 }
 
+/// How much larger the whole app is drawn on a 4K screen that Windows shows
+/// below 150 %, where 14 px text would be under 2 mm tall: 100 % there looks
+/// as it does at 150 %. `width` is the screen's in pixels, `native` its scale.
+pub fn screen_fit(width: f32, native: f32) -> f32 {
+    const COMFORT: f32 = 1.5;
+    if width >= 3400. && native.is_finite() && native > 0. && native < COMFORT {
+        COMFORT / native
+    } else {
+        1.
+    }
+}
+
 pub fn step_zoom(zoom: f32, up: bool) -> f32 {
     let steps = (normalize_zoom(zoom) * 20.).round();
     normalize_zoom(if up { steps + 1. } else { steps - 1. } / 20.)
@@ -454,6 +466,16 @@ mod tests {
         assert_eq!(step_zoom(0.7, false), 0.7);
         assert_eq!(normalize_zoom(f32::NAN), 1.);
         assert_eq!(normalize_zoom(3.), ZOOM_MAX);
+    }
+
+    #[test]
+    fn a_4k_screen_at_a_low_windows_scale_is_drawn_as_at_150_percent() {
+        assert_eq!(screen_fit(3840., 1.), 1.5);
+        assert_eq!(screen_fit(3840., 1.25), 1.2);
+        for native in [1.5, 1.75, 2., 0., f32::NAN] {
+            assert_eq!(screen_fit(3840., native), 1.);
+        }
+        assert_eq!(screen_fit(2560., 1.), 1.);
     }
 
     #[test]

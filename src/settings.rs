@@ -452,7 +452,7 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
     crate::page_kit::rule(ui);
     ui.add_space(8.);
     ui.label(theme::headline("리포트 시각화", 17.));
-    ui.weak("그래프와 이미지는 원본 또는 유형별 비율을 유지합니다.");
+    ui.weak("그래프는 본문 너비에 맞추고 유형별 비율을 지킵니다. 이미지는 원본 비율입니다.");
     changed |= crate::document_viewer::visual_controls(ui, &mut a.prefs.layout.reader.visuals);
     let limit = &mut a.prefs.layout.reader.list_title_width;
     row(

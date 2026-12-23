@@ -9,6 +9,7 @@
 | 완료 | [문서 중심 작업 공간 0.20.0](docs/archive/checkpoints/STUDIO-0.20.0.md) | Windows 실기기와 배율 검증은 아래 계획으로 이어간다. |
 | 완료 | [글로벌 인텔리전스 사용성 0.18.0](docs/archive/checkpoints/STUDIO-0.18.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
 | 완료 | [글로벌 투자 인텔리전스 0.17.0](docs/archive/checkpoints/STUDIO-0.17.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
+| 완료 | [4K 표 · 그래프 표시와 글자 크기](#4k-표--그래프-표시와-글자-크기) | Windows 4K 실기기에서 차트가 든 글을 열어 화면 크기 변경이 WebView2에도 적용되는지, 배율 100 · 125%에서 4K 화면 맞춤이 시작할 때 한 번에 맞는지, PNG 저장과 PDF 출력을 확인한다. |
 | 완료 | [본문 잘림과 크기 조절](#본문-잘림과-크기-조절) | Windows 4K 실기기(배율 175% · 200%)에서 넓은 표가 든 글의 오른쪽 끝, WebView2 본문의 너비 단계, Ctrl+마우스 휠을 확인한다. |
 | 완료 | [전체 메뉴 점검과 개선](#전체-메뉴-점검과-개선) | Windows 실기기에서 저장 시각, 계산 화면의 숫자 칸 한글 입력기 동작, 배율 150%의 리포트 보관함 표를 확인한다. |
 | 완료 | [텔레 블로그 전면 개선](#텔레-블로그-전면-개선) | Windows 실기기에서 실제 구독 수백 곳으로 두 목록의 스크롤과 **내 종목 글**의 정확도, 한글 입력기로 **구독 찾기**를 확인한다. |
@@ -36,6 +37,15 @@
 | 대기 | [Windows x64 배포 실기기 검증](#windows-x64-배포-실기기-검증) | Windows 환경에서 0.18.0 ZIP으로 첫 실행을 재현한다. |
 
 상태는 **대기**, **진행**, **차단**, **완료** 중 하나를 사용한다. 대기 항목을 착수로 간주하지 않는다. 이어서 할 작업이 없는 완료 계획은 관련 버전 체크포인트를 연결하고 목록에서 내린다.
+
+## 4K 표 · 그래프 표시와 글자 크기
+
+- **상태**: 완료 · 2026-12-23. 사용자 요청: "3840×2160 기준으로 ui크기 본문 폰트 크기와 표 그래프 표시 방식에 대해 완성도를 개선하라".
+- **원인**: 차트 너비가 유형마다 고정이고 글자는 12 px로 굳어 있어 본문을 키울수록 어긋났다. 앱의 화면 크기는 WebView로 전해지지 않았다.
+- **설계**: 모양은 새 `chart-look.js`, 크기는 본문 너비에 대한 비율로 옮겼다. 작성자가 적은 크기 · 색 · 라벨이 앞선다. 원문과 저장 형식은 그대로이며, 설정에 `screen_fit`이 늘었다(없으면 화면 크기가 100%일 때만 켜짐).
+- **바꾼 파일**: `assets/rich-report/`(`chart-look.js` 신규, `report.js`, `report.css`, `visual-layout.js`, `visual-policy.json`, `index.html`), `src/library/embedded_report.rs`, `src/font_settings.rs`, `src/fonts.rs`, `src/workspace.rs`, `src/app.rs`, `src/quotes.rs`, `src/theme.rs`와 차트를 그리는 화면들, `scripts/`, `tests/chart_look.test.cjs`(신규), 문서.
+- **검증**: (직접 실행, 2026-12-23) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과(라이브러리 357건). `node --test tests/*.cjs` 31건, `verify-markdown-visuals.cjs` 읽기 전용 · 편집 각 95/95. `verify-rich-report.cjs`는 끝까지 통과했으나, 이 컨테이너의 Chromium이 내려받는 파일 이름을 `download`로만 알려 파일 이름 확인 한 줄은 빼고 돌렸다. Chromium 4K(배율 175%)에서 본문 14~28 px, 너비 880~가득, 어두운 · 밝은 화면, 확대, PNG · SVG, PDF를 눈으로 확인했다. UI 감사 3840×2160: 배율 175% 전체 메뉴 157건, 200% 60건 통과. 처음에는 느린 소프트웨어 그래픽 때문에 두 건이 시간 초과되어 감사 도구가 프레임 수도 보게 고치고, 앱 코드는 그대로 둔 채 그 묶음 51건을 다시 돌렸다. 배율 100%에서 4K 화면 맞춤이 150% 크기로 그리는 것도 확인했다. Windows 실기기와 WebView2의 화면 크기 적용은 미실행이다.
+- **다음 한 단계**: Windows 실기기 확인(위 표).
 
 ## 본문 잘림과 크기 조절
 

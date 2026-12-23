@@ -720,7 +720,7 @@ fn choice(ui: &mut egui::Ui, topic: &Topic, on: bool, why: &str) -> bool {
         text.append(
             why,
             8.,
-            egui::TextFormat::simple(egui::FontId::proportional(11.5), visuals.weak_text_color()),
+            egui::TextFormat::simple(egui::FontId::proportional(12.), visuals.weak_text_color()),
         );
     }
     let (fill, line) = if on {

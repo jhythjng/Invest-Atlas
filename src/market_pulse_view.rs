@@ -317,7 +317,7 @@ fn verdict(ui: &mut egui::Ui, look: Look, climate: &Climate) {
 /// Five zones from strong headwind to strong tailwind with a marker at the score.
 fn scale(ui: &mut egui::Ui, look: Look, climate: &Climate) {
     let width = ui.available_width().min(320.);
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 30.), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 36.), Sense::hover());
     let painter = ui.painter();
     let bar = Rect::from_min_size(rect.min + vec2(0., 8.), vec2(width, 8.));
     let step = bar.width() / Band::ALL.len() as f32;
@@ -352,7 +352,7 @@ fn scale(ui: &mut egui::Ui, look: Look, climate: &Climate) {
             Stroke::NONE,
         ));
     }
-    let font = FontId::proportional(11.);
+    let font = FontId::proportional(12.);
     painter.text(
         pos2(bar.left(), bar.bottom() + 3.),
         Align2::LEFT_TOP,
@@ -1144,7 +1144,7 @@ fn heatmap(ui: &mut egui::Ui, look: Look, rows: &[Industry]) {
                 };
                 let name = egui::text::LayoutJob::simple_singleline(
                     industry.name.clone(),
-                    FontId::proportional(11.5),
+                    FontId::proportional(12.),
                     text_color,
                 );
                 let mut name = name;

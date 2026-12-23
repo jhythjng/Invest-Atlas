@@ -13,6 +13,8 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const [directory, binary, baselineArchive, previousVersion = "0.26.0", currentVersion = "0.27.0"] = process.argv.slice(2);
 const fixture = path.resolve(__dirname, "../tests/fixtures/visual-reader.md");
 const sizes = [[900,600],[1260,840],[1440,900],[1920,1080],[2560,1440],[3840,2160]];
+// The largest sizes of the layout before charts followed the text column: this
+// script compares two released versions of that time and does not fit later ones.
 const ideal = {
   "sales-line":[960,540], "price-time":[1120,630], "price-candle":[1120,630],
   "sales-bar":[880,660], "sales-horizontal":[880,760], "revenue-pie":[560,560],

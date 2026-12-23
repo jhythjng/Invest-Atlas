@@ -25,6 +25,7 @@ use std::{
 };
 
 const SETTLE_LIMIT: Duration = Duration::from_secs(6);
+const SETTLE_FRAMES: u32 = 5;
 const TICK: Duration = Duration::from_millis(70);
 type Completion = Arc<Mutex<Option<Result<Progress>>>>;
 
@@ -52,6 +53,8 @@ struct Runner {
     /// Events for the frames after the staged ones, one batch a frame, for
     /// actions such as a drag that need the pointer held across frames.
     queued: std::collections::VecDeque<Vec<egui::Event>>,
+    /// Frames drawn since the step began or its last event.
+    frames: u32,
     pending: Option<(Snapshot, Option<String>)>,
     fullscreen_anchor: Option<u32>,
 }
@@ -138,6 +141,7 @@ pub(super) fn run(job: Job, progress_dir: &Path) -> Result<Progress> {
                 staged: Vec::new(),
                 reached: None,
                 queued: Default::default(),
+                frames: 0,
                 pending: None,
                 fullscreen_anchor: None,
             }))
@@ -241,6 +245,8 @@ impl Runner {
         };
         a.prefs.dark = !case.light;
         crate::improvement_notes_view::audit_reset(a);
+        // The scale under test is the one the audit was started at.
+        a.prefs.layout.screen_fit = Some(false);
         workspace::apply_layout(a, ctx);
         let scale = ctx.native_pixels_per_point().unwrap_or(1.);
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
@@ -638,6 +644,7 @@ impl Runner {
         self.performed = false;
         self.since = Instant::now();
         self.stable = 0;
+        self.frames = 0;
         self.pending = None;
     }
 
@@ -701,9 +708,20 @@ impl Runner {
                 // Locating a control by scrolling and settling after its action are separate waits.
                 self.since = Instant::now();
                 self.stable = 0;
+                self.frames = 0;
             }
         }
-        let expired = self.since.elapsed() >= SETTLE_LIMIT;
+        // A step also gets enough drawn frames to scroll to its control, and a
+        // few after its last event: software graphics can take seconds over
+        // one 4K frame.
+        if self.performed && !(self.staged.is_empty() && self.queued.is_empty()) {
+            self.frames = 0;
+        } else {
+            self.frames = self.frames.saturating_add(1);
+        }
+        let waited = self.since.elapsed();
+        let drawn = self.frames > if self.performed { SETTLE_FRAMES } else { 60 };
+        let expired = waited >= SETTLE_LIMIT && (drawn || waited >= SETTLE_LIMIT * 5);
         structure::reset(ctx);
         self.atlas.update(ctx, frame);
         if ctx.will_discard() {
@@ -1210,7 +1228,13 @@ impl Runner {
             } else if let Err(error) = verification {
                 Some(format!("저장 상태 검증 실패 · {error}"))
             } else if expected && self.stable < 2 {
-                Some("화면 안정화 확인 시간 초과".into())
+                Some(format!(
+                    "화면 안정화 확인 시간 초과 · 움직인 요소 {}",
+                    previous
+                        .as_ref()
+                        .map(|last| last.moved(&now))
+                        .unwrap_or_default()
+                ))
             } else {
                 Some(format!(
                     "예상 화면을 확인할 수 없습니다. {}",

@@ -2603,10 +2603,10 @@ fn trend_chart(a: &mut Atlas, ui: &mut egui::Ui, series: &[ResearchSeries]) {
         egui::Color32::from_rgb(39, 161, 146),
     ];
     let (rect, resp) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().clamp(150., 840.), 144.),
+        egui::vec2(ui.available_width().clamp(150., 1120.), 188.),
         egui::Sense::click(),
     );
-    let plot = rect.shrink2(egui::vec2(38., 15.));
+    let plot = rect.shrink2(egui::vec2(52., 18.));
     let neutral = ui.visuals().weak_text_color();
     for (n, v) in [(0., ylo), (1., yhi)] {
         let y = plot.bottom() - plot.height() * n;
@@ -2619,7 +2619,7 @@ fn trend_chart(a: &mut Atlas, ui: &mut egui::Ui, series: &[ResearchSeries]) {
             egui::pos2(plot.left() - 4., y),
             egui::Align2::RIGHT_CENTER,
             format!("{v:.1}"),
-            egui::FontId::proportional(10.),
+            crate::theme::chart_font(ui),
             neutral,
         );
     }

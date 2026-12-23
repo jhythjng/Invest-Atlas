@@ -7,7 +7,7 @@ use crate::{
 };
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Months, NaiveDate, Utc};
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Stroke};
+use eframe::egui::{self, Align2, Color32, Pos2, Stroke};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -517,7 +517,7 @@ fn draw_chart(ui: &mut egui::Ui, bars: &[Bar], english: bool, local_colors: bool
     }
     let chart = egui::Rect::from_min_max(
         rect.left_top() + egui::vec2(3., 8.),
-        rect.right_bottom() - egui::vec2(if width < 350. { 64. } else { 82. }, 21.),
+        rect.right_bottom() - egui::vec2(if width < 350. { 68. } else { 90. }, 25.),
     );
     let first = &bars[0];
     let latest = &bars[bars.len() - 1];
@@ -544,7 +544,7 @@ fn draw_chart(ui: &mut egui::Ui, bars: &[Bar], english: bool, local_colors: bool
     let axis = ui.visuals().weak_text_color();
     let grid = ui.visuals().widgets.noninteractive.bg_stroke.color;
     let painter = ui.painter();
-    let label_font = FontId::proportional(11.);
+    let label_font = crate::theme::chart_font(ui);
     for i in 0..=3 {
         let fraction = f64::from(i) / 3.;
         let price = bottom + (top - bottom) * fraction;

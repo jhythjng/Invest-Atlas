@@ -129,6 +129,8 @@ pub(crate) struct Options {
     pub paragraph_gap: f32,
     pub outline_width: f32,
     pub visuals: Visualization,
+    /// 한국 시장 색상: rising red, for candles in a web chart.
+    pub local_colors: bool,
     pub fullscreen: bool,
     pub premium: bool,
     pub settings_open: bool,
@@ -154,6 +156,7 @@ impl Options {
             outline_width: reader.outline_width.unwrap_or(260.).clamp(180., 420.),
             fullscreen: report_fullscreen::active(a),
             visuals: reader.visuals.normalized(),
+            local_colors: a.prefs.layout.local_colors,
             premium: focused(a),
             settings_open: a.desk.reading_settings,
         }
@@ -831,6 +834,7 @@ pub(crate) fn visual_controls(ui: &mut egui::Ui, values: &mut Visualization) -> 
     });
     ui.separator();
     ui.label("시각화 최대 너비");
+    ui.weak("그래프는 기본값(1280 px)일 때 본문 너비에 맞추고, 바꾸면 그 너비를 넘지 않습니다.");
     let chart = crate::reading_tools::exact(
         ui,
         egui::Slider::new(&mut values.chart_maximum, 560..=1920)

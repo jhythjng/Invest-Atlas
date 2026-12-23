@@ -10,7 +10,7 @@ use std::sync::mpsc;
     not(any(windows, all(target_os = "linux", feature = "embedded-webkit"))),
     allow(dead_code)
 )]
-pub(crate) fn app_look(ctx: &egui::Context) -> serde_json::Value {
+pub(crate) fn app_look(ctx: &egui::Context, local_colors: bool) -> serde_json::Value {
     let visuals = ctx.style().visuals.clone();
     let hex = |color: egui::Color32| {
         let [r, g, b, _] = color.to_srgba_unmultiplied();
@@ -23,6 +23,8 @@ pub(crate) fn app_look(ctx: &egui::Context) -> serde_json::Value {
         "muted": hex(visuals.weak_text_color()),
         "border": hex(visuals.window_stroke.color),
         "accent": hex(visuals.hyperlink_color),
+        "up": hex(crate::quotes::change_ink(&visuals, 1., local_colors)),
+        "down": hex(crate::quotes::change_ink(&visuals, -1., local_colors)),
         "font": crate::theme::reading_face(ctx),
     })
 }
@@ -218,6 +220,7 @@ struct Live {
     messages: mpsc::Receiver<Message>,
     visible: bool,
     ready: bool,
+    zoom: f32,
     bounds: wry::Rect,
     applied: Option<(Mode, bool, Options, bool, serde_json::Value)>,
 }
@@ -264,12 +267,19 @@ impl Host {
         if live.visible != visible && live.view.set_visible(visible).is_ok() {
             live.visible = visible;
         }
+        // A web post follows 화면 크기 as the screens around it do; the
+        // page itself knows only the scale Windows sets.
+        let zoom = ctx.zoom_factor();
+        if live.ready && (live.zoom - zoom).abs() > 0.001 && live.view.zoom(f64::from(zoom)).is_ok()
+        {
+            live.zoom = zoom;
+        }
         let preferences = (
             self.mode,
             ctx.style().visuals.dark_mode,
             options,
             document_viewer::reader_actions_open(ctx),
-            app_look(ctx),
+            app_look(ctx, options.local_colors),
         );
         if live.ready && live.applied.as_ref() != Some(&preferences) {
             let settings = serde_json::json!({
@@ -361,6 +371,14 @@ impl Live {
             .with_focused(false)
             .with_visible(false)
             .with_incognito(true)
+            // The card's own colour until the page is drawn, not white.
+            .with_background_color(
+                ctx.style()
+                    .visuals
+                    .window_fill
+                    .to_srgba_unmultiplied()
+                    .into(),
+            )
             .with_devtools(false)
             .with_navigation_handler(move |target| {
                 target == navigation || target.split('#').next() == Some(&navigation)
@@ -406,6 +424,7 @@ impl Live {
             messages,
             visible: false,
             ready: false,
+            zoom: 1.,
             bounds,
             applied: None,
         })

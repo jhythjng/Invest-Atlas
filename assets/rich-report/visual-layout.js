@@ -36,8 +36,26 @@ const AtlasVisualLayout = (() => {
     const nativeRatio = dimensions.ratio ??
         (dimensions.width && dimensions.height ? dimensions.width / dimensions.height : width / height);
     const preferredWidth = dimensions.width ?? (dimensions.height ? dimensions.height * nativeRatio : width);
+    // A chart whose width the author did not set is as wide as the text.
+    const rows = type === "horizontalBar" ? height : undefined;
     return {type, ratio: nativeRatio, width: Math.min(policy.bounds.chartWidth[1], preferredWidth),
-      explicit: Boolean(dimensions.width || dimensions.height || dimensions.ratio)};
+      explicit: Boolean(dimensions.width || dimensions.height || dimensions.ratio),
+      column: dimensions.width ? undefined : {
+        ratio: dimensions.ratio ?? policy.column[type] ?? policy.column.other,
+        height: dimensions.height ?? (dimensions.ratio ? undefined : rows),
+      }};
+  }
+
+  /** Where a chart that fills the text column stands: its share of the
+      column, its shape, and a fixed height for rows of bars. */
+  function column(chart, preferences, display = {}) {
+    const chosen = ratio(display.ratio);
+    return {
+      scale: display.fit ? 10 : (display.scale ?? preferences.chartScale) / 100,
+      ratio: chosen ?? chart.column.ratio,
+      height: chosen || display.fit ? undefined : chart.column.height,
+      free: Boolean(chosen || display.fit),
+    };
   }
 
   function size(policy, chart, preferences, display = {}) {
@@ -52,7 +70,7 @@ const AtlasVisualLayout = (() => {
     };
   }
 
-  return {ratio, plan, size};
+  return {ratio, plan, size, column};
 })();
 
 if (typeof module !== "undefined") module.exports = AtlasVisualLayout;

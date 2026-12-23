@@ -481,8 +481,8 @@ fn compare_financial_trends(ui: &mut egui::Ui, points: &[&Point]) {
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 4., ui.visuals().faint_bg_color);
     let plot = egui::Rect::from_min_max(
-        rect.min + egui::vec2(60., 14.),
-        rect.max - egui::vec2(12., 24.),
+        rect.min + egui::vec2(68., 14.),
+        rect.max - egui::vec2(12., 28.),
     );
     let scale = max.abs().max(min.abs()).max(1.);
     let x_at = |date: NaiveDate| {
@@ -511,7 +511,7 @@ fn compare_financial_trends(ui: &mut egui::Ui, points: &[&Point]) {
             egui::pos2(plot.left() - 6., y_at(value)),
             egui::Align2::RIGHT_CENTER,
             format!("{value:.1}%"),
-            egui::FontId::proportional(11.),
+            crate::theme::chart_font(ui),
             axis,
         );
     }
@@ -526,7 +526,7 @@ fn compare_financial_trends(ui: &mut egui::Ui, points: &[&Point]) {
             egui::pos2(x, rect.bottom() - 3.),
             align,
             date.to_string(),
-            egui::FontId::proportional(11.),
+            crate::theme::chart_font(ui),
             axis,
         );
     }

@@ -905,6 +905,10 @@ fn load_preferences(db: &Database) -> Preferences {
     crate::fonts::migrate_text_size(&mut prefs.font, &mut prefs.layout.zoom);
     crate::document_viewer::migrate_reader_size(&mut prefs.layout);
     prefs.layout.zoom = crate::fonts::normalize_zoom(prefs.layout.zoom);
+    prefs
+        .layout
+        .screen_fit
+        .get_or_insert(prefs.layout.zoom == 1.);
     prefs.layout.home_order.retain(|i| *i < prefs.cards.len());
     crate::collections::normalize(&mut prefs.layout);
     prefs.library.remove_legacy_trash_views();
@@ -1587,6 +1591,7 @@ impl eframe::App for Atlas {
         crate::broker_reports_save::tick(self, ctx);
         crate::ui::render(self, ctx);
         crate::font_settings::keys(self, ctx);
+        crate::font_settings::follow_screen(self, ctx);
         crate::decision_workspace::tick(self, ctx);
         crate::library::view::sync_embedded(self, ctx, frame);
         crate::intelligence::sync(self, ctx, frame);

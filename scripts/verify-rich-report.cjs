@@ -139,7 +139,10 @@ async function main() {
       assert.match(attachment.suggestedFilename(), regex);
       const asset = await fs.readFile(await attachment.path());
       if (name === "PNG") assert.equal(asset.subarray(1,4).toString(),"PNG");
-      else assert.match(asset.toString(), /^<svg\b/);
+      else {
+        assert.match(asset.toString(), /^<svg\b/);
+        assert.equal(await page.evaluate(text => new DOMParser().parseFromString(text,"image/svg+xml").querySelector("parsererror")?.textContent ?? "",asset.toString()),"");
+      }
     }
     console.log("Chart hover, legend toggle, zoom state and both file exports: OK");
 
@@ -204,8 +207,10 @@ async function main() {
       fence("echarts", columns[0]),
     ].join("\n");
     await input.fill(invalid);
-    await page.waitForFunction(() => document.querySelectorAll(".block-error").length === 3);
-    assert.equal(await page.locator(".chart svg").count(),1);
+    // A script formatter and Mermaid settings are left out and the rest is
+    // drawn; only the unsafe expression is refused.
+    await page.waitForFunction(() => document.querySelectorAll(".chart svg").length === 2 && document.querySelector(".diagram img"));
+    assert.equal(await page.locator(".block-error").count(),1);
     await save();
     const charts = JSON.parse(await fs.readFile("tests/fixtures/echarts-compat.json","utf8"));
     const donutTemplate = {

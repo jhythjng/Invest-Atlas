@@ -26,8 +26,13 @@ function start(file, mode) {
 }
 
 async function run(browser, mode) {
+  const names = Object.keys(expect).filter(n => !filter || n.includes(filter));
   const results = [];
-  for (const name of Object.keys(expect).filter(n => !filter || n.includes(filter))) {
+  // Four cases side by side; each has its own renderer and page.
+  await Promise.all(Array.from({length: 4}, async () => {
+    while (names.length) await one(names.shift());
+  }));
+  async function one(name) {
     const {child, url} = await start(path.join(dir, name + ".md"), mode);
     const page = await browser.newPage({viewport: {width: 1100, height: 900}});
     const logs = [];
@@ -69,6 +74,7 @@ async function run(browser, mode) {
     await page.close();
     child.kill();
   }
+  results.sort((a, b) => a.name.localeCompare(b.name));
   let fail = 0;
   for (const r of results) {
     const ok = r.shown >= r.expect && !r.errors.length;

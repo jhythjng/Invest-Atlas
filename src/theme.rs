@@ -598,10 +598,17 @@ pub fn panel(ui: &egui::Ui) -> egui::Frame {
         })
 }
 
+/// The labels of a chart drawn in the app: the interface's small text, never
+/// under 12.
+pub fn chart_font(ui: &egui::Ui) -> FontId {
+    let small = ui.style().text_styles.get(&TextStyle::Small);
+    FontId::proportional(small.map_or(13., |font| font.size).max(12.))
+}
+
 /// Small, letter-spaced label that names a section or a figure, set in the
 /// muted ink so the value or heading below it carries the weight.
 pub fn overline(ui: &egui::Ui, text: impl Into<String>) -> RichText {
-    let size = (ui.text_style_height(&TextStyle::Small) - 2.).clamp(11., 13.);
+    let size = (ui.text_style_height(&TextStyle::Small) - 2.).clamp(12., 14.);
     RichText::new(text)
         .font(title_font(size))
         .extra_letter_spacing(0.6)

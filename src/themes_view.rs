@@ -376,7 +376,7 @@ fn tile(
         } else {
             format!("{}종목", group.total)
         },
-        FontId::proportional(11.5),
+        FontId::proportional(12.),
         ink.gamma_multiply(0.8),
     );
     let bar = Rect::from_min_max(

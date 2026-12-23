@@ -402,13 +402,22 @@ impl Book {
 }
 
 pub(crate) fn change_color(ui: &egui::Ui, change: f64, local_colors: bool) -> egui::Color32 {
+    change_ink(ui.visuals(), change, local_colors)
+}
+
+/// The same from the visuals alone, for a chart drawn outside a `Ui`.
+pub(crate) fn change_ink(
+    visuals: &egui::Visuals,
+    change: f64,
+    local_colors: bool,
+) -> egui::Color32 {
     if change == 0. {
-        ui.visuals().weak_text_color()
+        visuals.weak_text_color()
     } else if (change > 0.) == local_colors {
-        ui.visuals().error_fg_color
+        visuals.error_fg_color
     } else if local_colors {
-        ui.visuals().hyperlink_color
-    } else if ui.visuals().dark_mode {
+        visuals.hyperlink_color
+    } else if visuals.dark_mode {
         egui::Color32::from_rgb(124, 219, 172)
     } else {
         egui::Color32::from_rgb(25, 110, 70)
