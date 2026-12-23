@@ -303,7 +303,7 @@ pub(super) fn plans() -> Vec<(&'static str, Vec<Step>)> {
                 ScrollTo("수동 근거 추가"),
                 "수동 근거 추가",
             ),
-            step("manual-evidence", Click("수동 근거 추가"), "수동 근거 추가"),
+            step("manual-evidence", Click("수동 근거 추가"), "제목 없는 근거"),
             step("title-visible", ScrollTo("자료 제목"), "자료 제목"),
             step("counter-focus", Click("자료 제목"), "자료 제목"),
             verified(

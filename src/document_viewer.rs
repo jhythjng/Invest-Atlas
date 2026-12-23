@@ -831,14 +831,16 @@ pub(crate) fn visual_controls(ui: &mut egui::Ui, values: &mut Visualization) -> 
     });
     ui.separator();
     ui.label("시각화 최대 너비");
-    let chart = ui.add(
+    let chart = crate::reading_tools::exact(
+        ui,
         egui::Slider::new(&mut values.chart_maximum, 560..=1920)
             .step_by(20.)
             .text("그래프")
             .suffix(" px"),
     );
     crate::ui_audit::mark_scrolled(ui, &chart, "그래프 최대 너비", "slider");
-    let table = ui.add(
+    let table = crate::reading_tools::exact(
+        ui,
         egui::Slider::new(&mut values.table_maximum, 600..=1800)
             .step_by(20.)
             .text("표")

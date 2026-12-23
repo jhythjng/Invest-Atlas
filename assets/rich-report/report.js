@@ -1418,7 +1418,7 @@ function applyAppLook(preferences) {
   const root = document.documentElement;
   const measure = Number(preferences.measure);
   if (Number.isFinite(measure) && measure > 0) {
-    root.style.setProperty("--app-measure", Math.max(600, Math.min(1000, measure)) + "px");
+    root.style.setProperty("--app-measure", Math.max(600, Math.min(2000, measure)) + "px");
     root.dataset.appMeasure = "";
   } else {
     root.style.removeProperty("--app-measure");

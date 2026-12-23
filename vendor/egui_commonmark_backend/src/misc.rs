@@ -90,20 +90,21 @@ impl CommonMarkOptions<'_> {
         }
     }
 
+    /// Investment Atlas: never more than the room there is. Upstream took the
+    /// larger of the room and `max_image_width`, so an image in a list, a
+    /// quote or a narrow pane ran past the edge of the page.
     pub fn max_width(&self, ui: &Ui) -> f32 {
-        let max_image_width = self.max_image_width.unwrap_or(0) as f32;
-        let available_width = ui.available_width();
+        let room = ui.available_width();
+        self.default_width
+            .map_or(room, |width| room.min(width as f32))
+            .max(1.0)
+    }
 
-        let max_width = max_image_width.max(available_width);
-        if let Some(default_width) = self.default_width {
-            if default_width as f32 > max_width {
-                default_width as f32
-            } else {
-                max_width
-            }
-        } else {
-            max_width
-        }
+    /// Investment Atlas: the widest an image is drawn.
+    pub fn image_width(&self, ui: &Ui) -> f32 {
+        let room = self.max_width(ui);
+        self.max_image_width
+            .map_or(room, |width| room.min(width as f32))
     }
 }
 
@@ -285,7 +286,7 @@ impl Image {
         let response = ui.add(
             egui::Image::from_uri(&self.uri)
                 .fit_to_original_size(1.0)
-                .max_width(options.max_width(ui)),
+                .max_width(options.image_width(ui)),
         );
 
         if !self.alt_text.is_empty() && options.show_alt_text_on_hover {

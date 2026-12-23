@@ -400,10 +400,11 @@ fn problem_slot() -> &'static Mutex<Option<String>> {
     SLOT.get_or_init(Default::default)
 }
 
-/// Interface zoom steps: the keys move by 10 %, the settings offer these.
-pub const ZOOM_MIN: f32 = 0.8;
+/// Interface zoom: the keys and the − + buttons move by 5 %, the settings
+/// also offer these at once.
+pub const ZOOM_MIN: f32 = 0.7;
 pub const ZOOM_MAX: f32 = 1.6;
-pub const ZOOM_PRESETS: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
+pub const ZOOM_PRESETS: [f32; 6] = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5];
 
 pub fn normalize_zoom(zoom: f32) -> f32 {
     if zoom.is_finite() {
@@ -414,19 +415,8 @@ pub fn normalize_zoom(zoom: f32) -> f32 {
 }
 
 pub fn step_zoom(zoom: f32, up: bool) -> f32 {
-    let tenths = (normalize_zoom(zoom) * 10.).round();
-    let next = if up { tenths + 1. } else { tenths - 1. };
-    // From 125 % a step lands on 130 % or 120 %, not 135 % or 115 %.
-    let next = if (normalize_zoom(zoom) * 10. - tenths).abs() > 0.01 {
-        if up {
-            tenths.max((zoom * 10.).ceil())
-        } else {
-            tenths.min((zoom * 10.).floor())
-        }
-    } else {
-        next
-    };
-    normalize_zoom(next / 10.)
+    let steps = (normalize_zoom(zoom) * 20.).round();
+    normalize_zoom(if up { steps + 1. } else { steps - 1. } / 20.)
 }
 
 /// Interface text sizes offered, with the titles that stay put around them.
@@ -455,13 +445,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zoom_steps_by_tenths_and_stays_within_bounds() {
-        assert_eq!(step_zoom(1., true), 1.1);
-        assert_eq!(step_zoom(1., false), 0.9);
+    fn zoom_steps_by_five_percent_and_stays_within_bounds() {
+        assert_eq!(step_zoom(1., true), 1.05);
+        assert_eq!(step_zoom(1., false), 0.95);
         assert_eq!(step_zoom(1.25, true), 1.3);
         assert_eq!(step_zoom(1.25, false), 1.2);
         assert_eq!(step_zoom(1.6, true), 1.6);
-        assert_eq!(step_zoom(0.8, false), 0.8);
+        assert_eq!(step_zoom(0.7, false), 0.7);
         assert_eq!(normalize_zoom(f32::NAN), 1.);
         assert_eq!(normalize_zoom(3.), ZOOM_MAX);
     }

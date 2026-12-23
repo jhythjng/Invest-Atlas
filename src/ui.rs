@@ -1210,16 +1210,17 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
             one("삭제된 기록 / Deleted entry"),
         );
     }
+    let measure = crate::reading_tools::Look::of(&a.prefs.layout).measure();
     let width = ui
         .available_width()
         .min(if d.kind == Kind::Decision && !a.focus {
-            a.prefs.layout.document_width.max(1040.)
+            measure.max(1040.)
         } else if a.preview && !a.focus && !a.desk.read && !a.desk.block_edit {
             1440.
         } else if a.focus {
-            a.prefs.layout.document_width.min(840.)
+            measure.min(840.)
         } else {
-            a.prefs.layout.document_width
+            measure
         });
     let mut rect = ui.available_rect_before_wrap();
     rect.set_width((width + 56.).min(rect.width()));

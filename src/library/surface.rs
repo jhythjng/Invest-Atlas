@@ -29,7 +29,7 @@ pub fn show(a: &mut Atlas, ui: &mut egui::Ui) {
             detail(a, ui);
         }
     } else {
-        crate::theme::page(ui, report_list::MAX_WIDTH, |ui| {
+        crate::theme::page(ui, crate::theme::WORKSPACE_WIDTH, |ui| {
             header(a, ui);
             notices(a, ui);
             browse::navigation(a, ui);
@@ -493,11 +493,6 @@ pub(super) fn sort_menu(a: &mut Atlas, ui: &mut egui::Ui) {
 }
 
 fn index(a: &mut Atlas, ui: &mut egui::Ui) {
-    ui.set_max_width(ui.available_width().min(if a.prefs.library.mode == 0 {
-        1580.
-    } else {
-        1480.
-    }));
     super::listing_update(a);
     if a.library.list_loading {
         crate::page_kit::list_empty(ui, "리포트를 찾는 중…", "");

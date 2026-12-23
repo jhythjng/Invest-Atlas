@@ -65,6 +65,13 @@ pub(crate) fn keys(a: &mut Atlas, ctx: &egui::Context) {
             direction = Some(0);
         }
     });
+    // Ctrl and the wheel, too, except over a post, where they change its text.
+    if direction.is_none() && !crate::reading_tools::on_screen(ctx) {
+        direction = match crate::reading_tools::wheel(ctx) {
+            0 => None,
+            way => Some(way),
+        };
+    }
     if let Some(direction) = direction {
         step(a, ctx, direction);
     }
@@ -349,7 +356,7 @@ fn add_font_file(a: &mut Atlas, ctx: &egui::Context) {
 
 fn chips<T: Copy + PartialEq>(ui: &mut egui::Ui, options: &[(T, String)], current: T) -> Option<T> {
     let mut picked = None;
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         for (value, label) in options {
             if ui.selectable_label(*value == current, label).clicked() {
@@ -422,6 +429,34 @@ fn preview(a: &Atlas, ui: &mut egui::Ui) {
     crate::ui_audit::mark(ui, &frame.response, a.t("미리 보기", "Preview"), "region");
 }
 
+/// 화면 크기: − 100% + and the sizes to jump to. Returns the size picked.
+/// The same controls stand in 설정 and in a post's 읽기 설정.
+pub(crate) fn zoom_controls(ui: &mut egui::Ui, en: bool, zoom: f32) -> Option<f32> {
+    let t = |ko: &'static str, english: &'static str| if en { english } else { ko };
+    let zoom = fonts::normalize_zoom(zoom);
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        let direction = stepper(
+            ui,
+            &percent(zoom),
+            t("화면 작게", "Zoom out"),
+            t("화면 크게", "Zoom in"),
+            52.,
+        );
+        if direction != 0 {
+            picked = Some(fonts::step_zoom(zoom, direction > 0));
+        }
+        let options: Vec<_> = fonts::ZOOM_PRESETS
+            .iter()
+            .map(|&z| ((z * 100.).round() as i32, percent(z)))
+            .collect();
+        if let Some(preset) = chips(ui, &options, (zoom * 100.).round() as i32) {
+            picked = Some(preset as f32 / 100.);
+        }
+    });
+    picked
+}
+
 /// The settings section.
 pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
@@ -433,27 +468,12 @@ pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
         ui,
         a.t("화면 크기", "Zoom"),
         a.t(
-            "제목 · 글자 · 여백을 함께 키우거나 줄여 화면의 비율을 그대로 둡니다. Ctrl+= 크게 · Ctrl+- 작게 · Ctrl+0 기본.",
-            "Scales titles, text and spacing together. Ctrl+= larger · Ctrl+- smaller · Ctrl+0 default.",
+            "제목 · 글자 · 여백을 함께 키우거나 줄여 화면의 비율을 그대로 둡니다. 5%씩 바뀝니다. Ctrl+= 크게 · Ctrl+- 작게 · Ctrl+0 기본 · Ctrl+마우스 휠.",
+            "Scales titles, text and spacing together. Moves by 5 %. Ctrl+= larger · Ctrl+- smaller · Ctrl+0 default · Ctrl+wheel.",
         ),
         |ui| {
-            let zoom = fonts::normalize_zoom(a.prefs.layout.zoom);
-            let direction = stepper(
-                ui,
-                &percent(zoom),
-                a.t("화면 작게", "Zoom out"),
-                a.t("화면 크게", "Zoom in"),
-                52.,
-            );
-            if direction != 0 {
-                step(a, &ctx, direction);
-            }
-            let options: Vec<_> = fonts::ZOOM_PRESETS
-                .iter()
-                .map(|&z| ((z * 100.).round() as i32, percent(z)))
-                .collect();
-            if let Some(picked) = chips(ui, &options, (zoom * 100.).round() as i32) {
-                set_zoom(a, &ctx, picked as f32 / 100.);
+            if let Some(zoom) = zoom_controls(ui, a.prefs.english, a.prefs.layout.zoom) {
+                set_zoom(a, &ctx, zoom);
             }
         },
     );
@@ -512,13 +532,14 @@ pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
         ui,
         a.t("본문 글자 크기", "Reading text size"),
         a.t(
-            "문서 · 리포트 요약 · 공시 · 블로그 글 · 투자 서한 본문의 크기입니다. 읽는 화면에서는 Ctrl+= · Ctrl+-로도 바꿉니다.",
-            "Body text of documents, reports, posts and letters. In a reader, Ctrl+= and Ctrl+- change it too.",
+            "문서 · 리포트 요약 · 공시 · 블로그 글 · 투자 서한 본문의 크기입니다. 읽는 화면에서는 Ctrl+= · Ctrl+- · Ctrl+마우스 휠로도 바꿉니다.",
+            "Body text of documents, reports, posts and letters. In a reader, Ctrl+=, Ctrl+- and Ctrl+wheel change it too.",
         ),
         |ui| {
             use crate::writing::reading_size;
             let mut size = reading_size::normalize(a.prefs.layout.size);
-            let slider = ui.add(
+            let slider = crate::reading_tools::exact(
+                ui,
                 egui::Slider::new(&mut size, reading_size::MIN..=reading_size::MAX)
                     .integer()
                     .suffix(" px"),
@@ -529,12 +550,29 @@ pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
             }
         },
     );
+    crate::settings::row(
+        ui,
+        a.t("본문 너비", "Text width"),
+        a.t(
+            "글 한 줄이 차지하는 최대 너비입니다. 가득은 화면 폭을 모두 씁니다. 모든 글 화면에 함께 적용됩니다.",
+            "The longest a line of text runs. Full uses the whole room. Shared by every reading screen.",
+        ),
+        |ui| {
+            let mut look = crate::reading_tools::Look::of(&a.prefs.layout);
+            if crate::reading_tools::width_row(ui, a.prefs.english, &mut look) {
+                look.apply(&mut a.prefs.layout);
+                save(a, &ctx);
+            }
+        },
+    );
     ui.add_space(10.);
     preview(a, ui);
     let default = a.prefs.layout.fonts.is_default()
         && a.prefs.font == 14.
         && (a.prefs.layout.zoom - 1.).abs() < 0.001
-        && a.prefs.layout.size == crate::writing::reading_size::DEFAULT;
+        && a.prefs.layout.size == crate::writing::reading_size::DEFAULT
+        && crate::reading_tools::Look::of(&a.prefs.layout).measure()
+            == crate::reading_tools::Look::default().measure();
     ui.add_space(10.);
     let reset = ui.add_enabled(
         !default,
@@ -546,6 +584,9 @@ pub(crate) fn section(a: &mut Atlas, ui: &mut egui::Ui) {
         a.prefs.font = 14.;
         a.prefs.layout.zoom = 1.;
         a.prefs.layout.size = crate::writing::reading_size::DEFAULT;
+        a.prefs.layout.document_width = crate::reading_tools::Look::default().width;
+        a.prefs.layout.reader.width = Default::default();
+        a.prefs.layout.reader.wide = false;
         save(a, &ctx);
     }
 }

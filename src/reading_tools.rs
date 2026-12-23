@@ -24,6 +24,8 @@ const CONTROL: f32 = 28.;
 const LINES: [f32; 3] = [1.5, 1.8, 2.1];
 /// 본문 너비 choices short of 가득.
 const WIDTHS: [f32; 3] = [880., 1120., 1400.];
+/// The narrowest and widest 본문 너비 set by hand.
+const WIDTH_RANGE: std::ops::RangeInclusive<f32> = 640. ..=2000.;
 
 /// How the text of a post is laid out: one set every reading screen shares
 /// (설정 → 편집기 shows the same 줄 간격 and 문서 너비).
@@ -70,7 +72,12 @@ impl Look {
         };
         Self {
             line: within(layout.line_spacing, 1.3, 2.2, 1.8),
-            width: within(layout.document_width, 640., 1800., 1120.),
+            width: within(
+                layout.document_width,
+                *WIDTH_RANGE.start(),
+                *WIDTH_RANGE.end(),
+                1120.,
+            ),
             full: reader.width == Width::Maximum || (reader.wide && reader.width == Width::Wide),
             focus: reader.width == Width::Focus,
             theme: reader.reader_theme,
@@ -105,14 +112,25 @@ impl Look {
         nearest(&LINES, self.line)
     }
 
-    /// Which 본문 너비 choice is on: 가득 is the last.
-    fn width_choice(self) -> usize {
+    /// Which 본문 너비 choice is on: 가득 is the last, none for a width set
+    /// by hand between two.
+    fn width_choice(self) -> Option<usize> {
         if self.full {
-            WIDTHS.len()
+            return Some(WIDTHS.len());
+        }
+        WIDTHS
+            .iter()
+            .position(|width| (width - self.measure()).abs() < 0.5)
+    }
+
+    /// The longest a line of text runs on every post screen.
+    pub(crate) fn measure(self) -> f32 {
+        if self.full {
+            f32::INFINITY
         } else if self.focus {
-            0
+            (self.width * 0.8).round()
         } else {
-            nearest(&WIDTHS, self.width)
+            self.width
         }
     }
 }
@@ -137,6 +155,7 @@ pub(crate) fn premium_line(layout: &crate::workspace::Layout) -> f32 {
 struct State {
     english: bool,
     size: f32,
+    zoom: f32,
     font: Option<String>,
     root: std::path::PathBuf,
     look: Look,
@@ -149,21 +168,23 @@ struct State {
 #[derive(Clone, Default)]
 struct Pending {
     step: i8,
+    size: Option<f32>,
+    zoom: Option<f32>,
     font: Option<Option<Face>>,
     font_settings: bool,
     look: Option<Look>,
     settings: Option<bool>,
-    reset_size: bool,
 }
 
 impl Pending {
     fn any(&self) -> bool {
         self.step != 0
+            || self.size.is_some()
+            || self.zoom.is_some()
             || self.font.is_some()
             || self.font_settings
             || self.look.is_some()
             || self.settings.is_some()
-            || self.reset_size
     }
 
     /// Adds this frame's choices to any made earlier in the frame.
@@ -176,6 +197,12 @@ impl Pending {
             if self.step != 0 {
                 earlier.step = self.step;
             }
+            if self.size.is_some() {
+                earlier.size = self.size;
+            }
+            if self.zoom.is_some() {
+                earlier.zoom = self.zoom;
+            }
             if self.font.is_some() {
                 earlier.font = self.font;
             }
@@ -186,7 +213,6 @@ impl Pending {
             if self.settings.is_some() {
                 earlier.settings = self.settings;
             }
-            earlier.reset_size |= self.reset_size;
         });
         ctx.request_repaint();
     }
@@ -213,6 +239,7 @@ pub(crate) fn publish(a: &Atlas, ctx: &egui::Context) {
     let state = State {
         english: a.prefs.english,
         size: crate::writing::reading_size::normalize(a.prefs.layout.size),
+        zoom: crate::fonts::normalize_zoom(a.prefs.layout.zoom),
         font: a
             .prefs
             .layout
@@ -250,9 +277,14 @@ pub(crate) fn settle(a: &mut Atlas, ctx: &egui::Context) {
             a.persist();
         }
     }
-    if pending.reset_size && a.prefs.layout.size != crate::writing::reading_size::DEFAULT {
-        a.prefs.layout.size = crate::writing::reading_size::DEFAULT;
-        a.persist();
+    if let Some(size) = pending.size.map(crate::writing::reading_size::normalize) {
+        if a.prefs.layout.size != size {
+            a.prefs.layout.size = size;
+            a.persist();
+        }
+    }
+    if let Some(zoom) = pending.zoom {
+        crate::font_settings::set_zoom(a, ctx, zoom);
     }
     if let Some(open) = pending.settings {
         a.desk.reading_settings = open;
@@ -651,6 +683,11 @@ pub(crate) fn show(ui: &mut egui::Ui, fullscreen: bool) -> bool {
             }
         });
     }
+    // Ctrl and the wheel likewise: one notch, one size.
+    let notches = wheel(&ctx);
+    if notches != 0 {
+        pending.step = notches;
+    }
     let (label, hint) = if fullscreen {
         (t("전체 화면 끝내기", "Exit full screen"), "Esc · F11")
     } else {
@@ -673,8 +710,8 @@ pub(crate) fn show(ui: &mut egui::Ui, fullscreen: bool) -> bool {
                 .min_size(vec2(CONTROL + 8., CONTROL)),
         )
         .on_hover_text(t(
-            "읽기 설정 · 글꼴, 줄 간격, 본문 너비",
-            "Reading settings: font, line spacing, width",
+            "읽기 설정 · 글자 크기, 본문 너비, 화면 크기, 글꼴, 줄 간격",
+            "Reading settings: text size, width, zoom, font, line spacing",
         ));
     crate::ui_audit::mark(ui, &settings, t("읽기 설정", "Reading settings"), "button");
     if settings.clicked() {
@@ -706,17 +743,28 @@ pub(crate) fn show(ui: &mut egui::Ui, fullscreen: bool) -> bool {
             ) {
                 pending.step = 1;
             }
-            ui.add_sized(
-                [28., CONTROL - 2.],
-                egui::Label::new(
-                    RichText::new(format!("{:.0}", state.size))
-                        .color(ui.visuals().weak_text_color()),
-                ),
-            )
-            .on_hover_text(t(
-                "본문 글자 크기 · 모든 글 화면이 함께 씁니다",
-                "Reading text size, shared by every reading screen",
-            ));
+            let number = ui
+                .add_sized(
+                    [30., CONTROL - 2.],
+                    egui::Button::new(
+                        RichText::new(format!("{:.0}", state.size))
+                            .color(ui.visuals().weak_text_color()),
+                    )
+                    .frame(false),
+                )
+                .on_hover_text(t(
+                    "본문 글자 크기 · 모든 글 화면이 함께 씁니다. 누르면 기본 18로 돌아갑니다. Ctrl+마우스 휠로도 바뀝니다.",
+                    "Reading text size, shared by every reading screen. Click for the default, 18. Ctrl+wheel changes it too.",
+                ));
+            crate::ui_audit::mark(
+                ui,
+                &number,
+                t("본문 글자 기본 크기로", "Default text size"),
+                "button",
+            );
+            if number.clicked() {
+                pending.size = Some(crate::writing::reading_size::DEFAULT);
+            }
             if button(
                 ui,
                 "가−",
@@ -727,6 +775,115 @@ pub(crate) fn show(ui: &mut egui::Ui, fullscreen: bool) -> bool {
         });
     pending.queue(&ctx);
     asked
+}
+
+/// Notches the wheel turned with Ctrl held this frame: 1 away from the
+/// reader (larger), -1 toward them. A touchpad sends many small steps, which
+/// add up to a notch.
+pub(crate) fn wheel(ctx: &egui::Context) -> i8 {
+    let turned: f32 = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                } if modifiers.command => Some(match unit {
+                    egui::MouseWheelUnit::Point => delta.y / 50.,
+                    _ => delta.y,
+                }),
+                _ => None,
+            })
+            .sum()
+    });
+    if turned == 0. {
+        return 0;
+    }
+    let id = egui::Id::new("ctrl-wheel-turned");
+    ctx.data_mut(|d| {
+        let kept = d.get_temp_mut_or_default::<f32>(id);
+        // Turning back starts afresh.
+        if *kept * turned < 0. {
+            *kept = 0.;
+        }
+        *kept += turned;
+        if kept.abs() < 0.99 {
+            return 0;
+        }
+        let way = kept.signum();
+        *kept = 0.;
+        way as i8
+    })
+}
+
+/// A slider with its value beside it, long enough to aim with and slim
+/// enough to stand in a row of pills.
+pub(crate) fn exact(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let line = ui.visuals().window_stroke.color;
+        let spacing = ui.spacing_mut();
+        spacing.slider_width = 180.;
+        spacing.slider_rail_height = 4.;
+        spacing.interact_size.y = 20.;
+        ui.visuals_mut().widgets.inactive.bg_fill = line;
+        ui.add(slider)
+    })
+    .inner
+}
+
+/// 본문 너비: the steps, and the exact width to set by hand. Returns true
+/// when `look` changed. The same row serves 읽기 설정 and 설정.
+pub(crate) fn width_row(ui: &mut egui::Ui, en: bool, look: &mut Look) -> bool {
+    let t = |ko: &'static str, english: &'static str| if en { english } else { ko };
+    let before = *look;
+    let items = [
+        t("좁게", "Narrow"),
+        t("보통", "Normal"),
+        t("넓게", "Wide"),
+        t("가득", "Full"),
+    ];
+    ui.horizontal(|ui| {
+        if let Some(pick) = choice(
+            ui,
+            t("본문 너비", "Text width"),
+            &items,
+            look.width_choice(),
+        ) {
+            look.focus = false;
+            look.full = pick == WIDTHS.len();
+            if let Some(width) = WIDTHS.get(pick) {
+                look.width = *width;
+            }
+        }
+        let mut width = if look.full {
+            look.width
+        } else {
+            look.measure()
+        };
+        let slider = exact(
+            ui,
+            egui::Slider::new(&mut width, WIDTH_RANGE)
+                .step_by(20.)
+                .suffix(" px"),
+        )
+        .on_hover_text(t(
+            "한 줄이 차지하는 최대 너비를 직접 정합니다. 화면이 더 좁으면 화면에 맞춥니다.",
+            "The longest a line runs. A narrower screen is filled.",
+        ));
+        crate::ui_audit::mark_scrolled(
+            ui,
+            &slider,
+            t("본문 너비 직접 조절", "Exact text width"),
+            "slider",
+        );
+        if slider.changed() {
+            look.focus = false;
+            look.full = false;
+            look.width = width;
+        }
+    });
+    *look != before
 }
 
 /// A small pill switch for one setting. Returns the choice picked.
@@ -861,15 +1018,18 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
             crate::ui_audit::mark(ui, &reset, "읽기 설정 기본값", "button");
             if reset.clicked() {
                 look = Look::default();
-                pending.reset_size = true;
+                pending.size = Some(crate::writing::reading_size::DEFAULT);
+                pending.zoom = Some(1.);
             }
         });
     });
     ui.add_space(10.);
     let mut rows: Vec<&'static str> = vec![
-        t("글꼴", "Font"),
-        t("줄 간격", "Line spacing"),
+        t("글자 크기", "Text size"),
         t("본문 너비", "Text width"),
+        t("화면 크기", "Zoom"),
+        t("줄 간격", "Line spacing"),
+        t("글꼴", "Font"),
     ];
     if state.premium {
         rows.extend([
@@ -879,7 +1039,7 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
             t("표 여백", "Table spacing"),
         ]);
     }
-    let wide = ui.available_width() >= 760.;
+    let wide = ui.available_width() >= 1080.;
     egui::ScrollArea::vertical()
         .id_salt("reading-settings-scroll")
         .max_height(height)
@@ -897,8 +1057,39 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
                         );
                         crate::ui_audit::mark_scrolled(ui, &label, row, "text");
                         match index {
-                            0 => font_row(ui, state, pending),
+                            0 => {
+                                use crate::writing::reading_size;
+                                let mut size = state.size;
+                                let slider = exact(
+                                    ui,
+                                    egui::Slider::new(
+                                        &mut size,
+                                        reading_size::MIN..=reading_size::MAX,
+                                    )
+                                    .integer()
+                                    .suffix(" px"),
+                                );
+                                crate::ui_audit::mark_scrolled(
+                                    ui,
+                                    &slider,
+                                    t("본문 글자 크기 직접 조절", "Exact text size"),
+                                    "slider",
+                                );
+                                if slider.changed() {
+                                    pending.size = Some(size);
+                                }
+                            }
                             1 => {
+                                width_row(ui, en, &mut look);
+                            }
+                            2 => {
+                                if let Some(zoom) =
+                                    crate::font_settings::zoom_controls(ui, en, state.zoom)
+                                {
+                                    pending.zoom = Some(zoom);
+                                }
+                            }
+                            3 => {
                                 let items =
                                     [t("좁게", "Tight"), t("보통", "Normal"), t("넓게", "Loose")];
                                 if let Some(pick) =
@@ -907,24 +1098,8 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
                                     look.line = LINES[pick];
                                 }
                             }
-                            2 => {
-                                let items = [
-                                    t("좁게", "Narrow"),
-                                    t("보통", "Normal"),
-                                    t("넓게", "Wide"),
-                                    t("가득", "Full"),
-                                ];
-                                if let Some(pick) =
-                                    choice(ui, row, &items, Some(look.width_choice()))
-                                {
-                                    look.focus = false;
-                                    look.full = pick == WIDTHS.len();
-                                    if let Some(width) = WIDTHS.get(pick) {
-                                        look.width = *width;
-                                    }
-                                }
-                            }
-                            3 => {
+                            4 => font_row(ui, state, pending),
+                            5 => {
                                 let items =
                                     [t("자동", "Auto"), t("보이기", "Show"), t("숨기기", "Hide")];
                                 let on = match look.outline {
@@ -936,7 +1111,7 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
                                     look.outline = [None, Some(true), Some(false)][pick];
                                 }
                             }
-                            4 => {
+                            6 => {
                                 let values = [
                                     ReaderTheme::Studio,
                                     ReaderTheme::Light,
@@ -954,7 +1129,7 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
                                     look.theme = values[pick];
                                 }
                             }
-                            5 => {
+                            7 => {
                                 let values = [75, 100, 125, 150];
                                 let items = [
                                     t("작게", "Small"),
@@ -1012,7 +1187,8 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
                         ),
                     ];
                     for (value, range, step, label, suffix) in sliders {
-                        let response = ui.add(
+                        let response = exact(
+                            ui,
                             egui::Slider::new(value, range)
                                 .step_by(f64::from(step))
                                 .text(label)
@@ -1020,14 +1196,16 @@ fn contents(ui: &mut egui::Ui, state: &State, pending: &mut Pending, height: f32
                         );
                         crate::ui_audit::mark_scrolled(ui, &response, label, "slider");
                     }
-                    let chart = ui.add(
+                    let chart = exact(
+                        ui,
                         egui::Slider::new(&mut look.visuals.chart_maximum, 560..=1920)
                             .step_by(20.)
                             .text(t("그래프 최대 너비", "Chart maximum"))
                             .suffix(" px"),
                     );
                     crate::ui_audit::mark_scrolled(ui, &chart, "그래프 최대 너비", "slider");
-                    let table = ui.add(
+                    let table = exact(
+                        ui,
                         egui::Slider::new(&mut look.visuals.table_maximum, 600..=1800)
                             .step_by(20.)
                             .text(t("표 최대 너비", "Table maximum"))
@@ -1146,6 +1324,7 @@ mod tests {
                 State {
                     english: false,
                     size: 18.,
+                    zoom: 1.,
                     font: None,
                     root: std::path::PathBuf::new(),
                     look: Look::default(),
@@ -1200,7 +1379,13 @@ mod tests {
         look.line = LINES[2];
         look.apply(&mut layout);
         assert_eq!(layout.reader.width, Width::Maximum);
-        assert_eq!(Look::of(&layout).width_choice(), WIDTHS.len());
+        assert_eq!(Look::of(&layout).width_choice(), Some(WIDTHS.len()));
+        // A width set by hand is no step, and reads as it was set.
+        look.full = false;
+        look.width = 1240.;
+        look.apply(&mut layout);
+        assert_eq!(Look::of(&layout).width_choice(), None);
+        assert_eq!(Look::of(&layout).measure(), 1240.);
         assert_eq!(Look::of(&layout).line_choice(), 2);
         // The web and outline readers set the same 줄 간격 a little tighter.
         assert!((premium_line(&layout) - 1.9).abs() < 1e-4);

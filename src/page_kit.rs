@@ -418,7 +418,8 @@ pub(crate) struct Reading {
     pub size: f32,
     /// Height of a line, as a multiple of `size`.
     pub line: f32,
-    /// The longest a line of text runs.
+    /// The longest a line of text runs; infinite at 가득, which fills the
+    /// room.
     pub width: f32,
 }
 
@@ -437,7 +438,7 @@ impl Reading {
         Self {
             size: crate::writing::reading_size::normalize(layout.size),
             line: within(layout.line_spacing, 1.3, 2.2, 1.8),
-            width: within(layout.document_width, 640., 1800., 1120.),
+            width: crate::reading_tools::Look::of(layout).measure(),
         }
     }
 
@@ -790,6 +791,9 @@ mod tests {
                 width: 1120.
             }
         );
+        // 가득 fills whatever room the column stands in.
+        layout.reader.width = crate::document_viewer::Width::Maximum;
+        assert_eq!(Reading::of(&layout).column(), f32::INFINITY);
     }
 
     #[test]

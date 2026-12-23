@@ -174,6 +174,37 @@ pub(super) struct Case {
     pub steps: Vec<Step>,
 }
 
+/// A synthetic article with long table cells, links, lists and a quote.
+const WIDE_TABLE_ARTICLE: &str = "# 합성 메모리 가격 점검
+
+## 1. 이번 주 결론
+
+가상의 고정거래 가격은 분기 대비 올랐고 현물 가격은 숨을 고르고 있습니다. **세 가지 신호**를 함께 보아야 하며, 이 글의 모든 수치는 화면 점검을 위해 만든 합성 자료입니다. 자세한 근거는 [합성 자료 원문](https://example.com/a)에 있습니다.
+
+| 품목 | 확인된 최신 가격과 변화 | 해석과 다음에 확인할 것 |
+| --- | --- | --- |
+| **서버용 메모리** | 가상 고정가 12.40달러, 전 분기 대비 +8.5%. 대형 고객의 장기 계약 비중이 늘어 분기 중 재협상 여지가 줄었습니다. [근거](https://example.com/b) | 재고 일수가 6주 아래로 내려가면 다음 분기에도 오름세가 이어질 수 있습니다. 반대로 설비 증설 발표가 겹치면 상승 폭이 줄어듭니다. |
+| **모바일용 메모리** | 가상 고정가 5.10달러, 전 분기 대비 +2.1% | 신제품 출하 시점과 완성품 재고를 함께 확인합니다. |
+| **낸드** | 가상 현물가 3.02달러, 전주 대비 -0.7%. 현물과 고정가의 차이가 벌어졌습니다. | 감산 유지 여부가 핵심입니다. |
+
+표 다음 문단입니다. 앞의 표가 아무리 넓어도 이 문단은 제목과 같은 왼쪽 끝에서 시작해 같은 오른쪽 끝에서 줄을 바꿔야 하고, 화면 밖으로 나가는 글자가 없어야 합니다. 한 문단이 여러 줄로 이어질 때 줄 끝이 가지런한지도 함께 봅니다.
+
+- **수요**: 데이터센터 투자 계획이 유지되는지, 주문이 앞당겨진 것은 아닌지 분기마다 나누어 확인합니다. 주문이 앞당겨졌다면 다음 분기 수요가 비게 됩니다.
+- **공급**: 새 공정의 수율과 장비 반입 일정을 확인합니다.
+
+> 가격이 오른다는 사실보다 왜 오르는지가 중요합니다. 수요가 늘어서인지, 공급이 줄어서인지에 따라 지속 기간이 달라집니다.
+
+| 분기 | 매출 | 영업이익 | 이익률 |
+| --- | ---: | ---: | ---: |
+| 1분기 | 1,240 | 186 | 15.0% |
+| 2분기 | 1,385 | 249 | 18.0% |
+| 3분기 | 1,502 | 315 | 21.0% |
+
+## 2. 다음 확인
+
+다음 분기 계약 가격과 재고 일수를 함께 기록합니다.
+";
+
 pub(super) fn desk_material(width: u32) -> (&'static str, &'static str, &'static str) {
     match width {
         900 => (
@@ -1014,7 +1045,7 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                             true,
                             vec![
                                 step("section", Open(View::Settings(index)), "화면 크기"),
-                                step("zoom-in", Click("화면 크게"), "110%"),
+                                step("zoom-in", Click("화면 크게"), "105%"),
                                 step(
                                     "zoom-reset",
                                     Chord(Modifiers::COMMAND, Key::Num0),
@@ -1570,6 +1601,37 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                         step("read", Click("설비 투자와 금리 점검"), "Markdown 복사"),
                     ],
                 );
+                // An article whose table is wider than a page: the text after
+                // it keeps the column, at every width, size and zoom.
+                add_detail(
+                    "wide-table",
+                    true,
+                    vec![
+                        step("list", Open(View::Main(Page::Research)), "＋ 글 올리기"),
+                        step("new", Click("＋ 글 올리기"), "Ctrl+S 저장"),
+                        step("pasted", Paste(WIDE_TABLE_ARTICLE), "합성 메모리 가격 점검"),
+                        step("saved", Click("저장"), "저장했습니다"),
+                        step("settings", Click("읽기 설정"), "읽기 설정 패널"),
+                        step("full-width", Click("본문 너비 가득"), "본문 너비"),
+                        step("narrow", Click("본문 너비 좁게"), "본문 너비"),
+                        step("normal", Click("본문 너비 보통"), "본문 너비"),
+                        step("zoom", Click("화면 크게"), "105%"),
+                        step(
+                            "zoom-reset",
+                            Chord(Modifiers::COMMAND, Key::Num0),
+                            "화면 크기 100%",
+                        ),
+                        step("larger", Click("본문 글자 크게 · Ctrl+="), "읽기 설정 패널"),
+                        step(
+                            "size-reset",
+                            Click("본문 글자 기본 크기로"),
+                            "읽기 설정 패널",
+                        ),
+                        step("closed", Click("읽기 설정 닫기"), "Markdown 복사"),
+                        step("reader", Click("전체 화면"), "‹ 목록"),
+                        step("back", Click("‹ 목록"), "Markdown 복사"),
+                    ],
+                );
                 // The label before an industry article opens the names the app
                 // already knows; the one picked stands before the title.
                 add_detail(
@@ -1884,6 +1946,16 @@ pub(super) fn build(config: &Config) -> Vec<Case> {
                     false,
                     vec![
                         step("before", Open(View::Library), "검토용 공급망 리포트"),
+                        step(
+                            "outline-lower",
+                            ScrollAt("목차 항목", -1200.),
+                            "분기별 추가 근거 12",
+                        ),
+                        step(
+                            "outline",
+                            ScrollTo("분기별 추가 근거 9"),
+                            "분기별 추가 근거 9",
+                        ),
                         step(
                             "mid-section",
                             Click("분기별 추가 근거 9"),

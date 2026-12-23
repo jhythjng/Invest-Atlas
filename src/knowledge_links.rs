@@ -1136,4 +1136,89 @@ mod reading_tests {
         // Further down, a section title keeps a blank line above it.
         assert!(heading.rect.top() - body.rect.bottom() >= page.letters - 1.);
     }
+
+    /// No row of text drawn past the page's right edge.
+    fn within(page: &Page, width: f32) {
+        for text in &page.texts {
+            for row in &text.rows {
+                assert!(
+                    row.right() <= width + 0.5 && row.left() >= -0.5,
+                    "{:?} runs to {}",
+                    text.text,
+                    row.right()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_table_wraps_in_its_cells_and_the_text_after_it_keeps_the_page() {
+        let cell = "가상 고대역폭 메모리 계약 가격이 분기 대비 올랐고 공급은 빠듯하다 ".repeat(3);
+        let after = "표 다음 문단도 본문 너비 안에서 줄을 바꿔야 합니다 ".repeat(6);
+        let page = read(&format!(
+            "앞 문단\n\n| 구분 | 현재 가격 | 의미 |\n| --- | ---: | --- |\n\
+             | **DRAM** | 1,234.5 | {cell}[근거](https://example.com) |\n\
+             | NAND | 87.0 | 짧은 칸<br>둘째 줄 |\n\n{after}\n\n- 항목 {after}\n  1. 안쪽 {after}\n\n> 인용 {after}\n>\n> - 인용 안 항목 {after}\n"
+        ));
+        within(&page, READING.width);
+        assert!(page.text(after.trim_end()).rows.len() >= 3);
+        // The long cell takes several lines; the short ones keep one.
+        let long = page
+            .texts
+            .iter()
+            .find(|t| t.text.starts_with("가상 고대역폭"))
+            .unwrap();
+        assert!(long.rows.len() >= 3);
+        for short in ["DRAM", "1,234.5", "87.0", "구분"] {
+            assert_eq!(page.text(short).rows.len(), 1, "{short}");
+        }
+        // A row starts on one line, and figures end at one edge.
+        assert_eq!(page.text("DRAM").rect.top(), long.rect.top());
+        let edges = (
+            page.text("1,234.5").rect.right(),
+            page.text("87.0").rect.right(),
+        );
+        assert!((edges.0 - edges.1).abs() < 2., "{edges:?}");
+        assert!(page.text("둘째 줄").rect.top() > page.text("짧은 칸").rect.top());
+        assert!(page.text("NAND").rect.top() > long.rect.bottom());
+    }
+
+    #[test]
+    fn a_table_of_many_columns_scrolls_inside_the_page() {
+        let row = |cell: &str| format!("|{}\n", format!(" {cell} |").repeat(14));
+        let after = "많은 열 뒤의 문단 ".repeat(20);
+        let page = read(&format!(
+            "{}{}{}\n{after}",
+            row("2024년"),
+            row("---"),
+            row("1,234,567"),
+        ));
+        let text = page.text(after.trim_end());
+        assert!(text.rows.len() >= 3);
+        assert!(text.rows.iter().all(|r| r.right() <= READING.width + 0.5));
+        assert!(page.text("1,234,567").rows.len() == 1);
+    }
+
+    #[test]
+    fn long_words_code_and_links_stay_on_the_page() {
+        let url = format!("https://example.com/{}", "very-long-path/".repeat(20));
+        let page = read(&format!(
+            "<{url}>\n\n`{}`\n\n- 목록\n\n  ```\n  {}\n  ```\n\n{}",
+            "code_".repeat(60),
+            "long code line ".repeat(20),
+            "뒤 문단 ".repeat(60),
+        ));
+        within(&page, READING.width);
+    }
+
+    #[test]
+    fn a_quote_keeps_its_own_text_and_the_page_goes_on_after_it() {
+        let page = read("앞\n\n> 바깥 인용\n>\n> > 안쪽 인용\n>\n> 다시 바깥\n\n뒤 문단\n\n마지막");
+        let left = |text: &str| page.text(text).rect.left();
+        assert_eq!(left("앞"), left("뒤 문단"));
+        assert!(left("바깥 인용") > left("앞"));
+        assert!(left("안쪽 인용") > left("바깥 인용"));
+        assert_eq!(left("다시 바깥"), left("바깥 인용"));
+        assert!(page.text("마지막").rect.top() > page.text("뒤 문단").rect.bottom() + 8.);
+    }
 }

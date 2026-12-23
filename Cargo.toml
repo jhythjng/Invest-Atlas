@@ -71,6 +71,7 @@ webkit2gtk = { version = "=2.0.2", optional = true }
 
 # Markdown 소제목 글꼴 · 줄 간격 · 목록 표시를 앱에 맞춘 사본. 바꾼 곳은 ARCHITECTURE.md의 vendor 설명을 본다.
 [patch.crates-io]
+egui_commonmark = { path = "vendor/egui_commonmark" }
 egui_commonmark_backend = { path = "vendor/egui_commonmark_backend" }
 
 [profile.release]

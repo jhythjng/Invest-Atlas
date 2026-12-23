@@ -154,7 +154,9 @@ pub fn code_block<'t>(
     // the how to tell `egui` that the text is not editable.
     let output = egui::TextEdit::multiline(&mut text)
         .layouter(layouter)
-        .desired_width(max_width)
+        // Investment Atlas: a block inside a list starts to the right of the
+        // page's edge and must still end inside it.
+        .desired_width(max_width.min(ui.available_width()))
         // prevent trailing lines
         .desired_rows(1)
         .show(ui);

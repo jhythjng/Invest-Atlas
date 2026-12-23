@@ -9,6 +9,7 @@
 | 완료 | [문서 중심 작업 공간 0.20.0](docs/archive/checkpoints/STUDIO-0.20.0.md) | Windows 실기기와 배율 검증은 아래 계획으로 이어간다. |
 | 완료 | [글로벌 인텔리전스 사용성 0.18.0](docs/archive/checkpoints/STUDIO-0.18.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
 | 완료 | [글로벌 투자 인텔리전스 0.17.0](docs/archive/checkpoints/STUDIO-0.17.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
+| 완료 | [본문 잘림과 크기 조절](#본문-잘림과-크기-조절) | Windows 4K 실기기(배율 175% · 200%)에서 넓은 표가 든 글의 오른쪽 끝, WebView2 본문의 너비 단계, Ctrl+마우스 휠을 확인한다. |
 | 완료 | [전체 메뉴 점검과 개선](#전체-메뉴-점검과-개선) | Windows 실기기에서 저장 시각, 계산 화면의 숫자 칸 한글 입력기 동작, 배율 150%의 리포트 보관함 표를 확인한다. |
 | 완료 | [텔레 블로그 전면 개선](#텔레-블로그-전면-개선) | Windows 실기기에서 실제 구독 수백 곳으로 두 목록의 스크롤과 **내 종목 글**의 정확도, 한글 입력기로 **구독 찾기**를 확인한다. |
 | 완료 | [산업 테마 분류와 개선 메모 구체화](#산업-테마-분류와-개선-메모-구체화) | Windows 실기기에서 한글 입력기로 산업 · 테마 찾기 칸과 바꿀 글자 칸을 쓰고, 배율 210%에서 사진을 눌러 생긴 상자가 버튼과 맞는지 확인한다. |
@@ -36,6 +37,15 @@
 
 상태는 **대기**, **진행**, **차단**, **완료** 중 하나를 사용한다. 대기 항목을 착수로 간주하지 않는다. 이어서 할 작업이 없는 완료 계획은 관련 버전 체크포인트를 연결하고 목록에서 내린다.
 
+## 본문 잘림과 크기 조절
+
+- **상태**: 완료 · 2026-12-23. 사용자 요청: "글이 짤리고 화면 균형이 엉망이다 폰트 크기 화면크기 조절에 대한 정밀하고 완벽한 개선을해라 … 화면은 3840×2160에 최적화해라".
+- **원인**: Markdown 표의 칸이 줄을 바꾸지 않아 표가 본문보다 넓어졌고, 같은 자리에 그리는 뒤 문단도 넓어진 폭에서 줄을 바꿨다. 4K 감사는 배율 100%에 넓은 표가 없는 글로만 돌려 이를 놓쳤다.
+- **설계**: `vendor/egui_commonmark`의 표를 본문 너비에 맞는 표로 바꿨다([구조](ARCHITECTURE.md)). 본문 너비는 `reading_tools::Look::measure` 하나로 정한다. 저장 형식과 기본값은 그대로다.
+- **바꾼 파일**: `vendor/egui_commonmark/`(신규), `vendor/egui_commonmark_backend/`, `Cargo.toml`, `Cargo.lock`, `src/reading_tools.rs`, `src/font_settings.rs`, `src/fonts.rs`, `src/page_kit.rs`, `src/settings.rs`, `src/ui.rs`, `src/writing/outline.rs`, `src/document_viewer.rs`, `src/library/surface.rs`, `src/knowledge_links.rs`(검사), `assets/rich-report/report.js`, `src/ui_audit/`(배율, 시나리오 research-wide-table), 문서.
+- **검증**: (직접 실행, 2026-12-23) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과(라이브러리 356건, 새 표 · 인용 · 긴 주소 검사 포함). UI 감사 3840×2160 다크 · 배율 175%: 전체 메뉴 157건 중 156건 통과, 남은 library-fullscreen은 목차 항목이 스크롤 밖이라 시나리오만 고쳐 다시 돌려 통과했다(그 뒤 앱 코드는 바꾸지 않았다). 배율 200%: 라이브러리 · 리서치 · 텔레 블로그 · 서한 · 설정 · 글로벌 60건 통과. 웹 리더는 Chromium에서 문단 너비가 880 · 1120 · 1400 · 가득 1790으로 나왔다. 다른 해상도는 사용자 요청으로 돌리지 않았고, Windows 실기기는 미실행이다.
+- **다음 한 단계**: Windows 실기기 확인(위 표).
+
 ## 전체 메뉴 점검과 개선
 
 - **상태**: 완료 · 2026-12-22. 사용자 요청: "전체를 면밀히 조사해서 상세하게 개선을 해봐라".
@@ -43,7 +53,7 @@
 - **고친 것**: 세계 표준시로 나오던 시각, 지운 종목이 고르기에 남던 것, 분석 도구가 보던 종목을 잃던 것, PER · 시나리오 · 리뷰 비교 화면, 설정과 전체 검색, 연구 도구, 넓은 화면의 목록 폭, 글꼴에 없는 기호, 내보내기의 점수 표기, 입력 요소의 모양. 목록은 [변경 이력](CHANGELOG.md)에 있다.
 - **설계**: 입력 칸 · 여러 줄 칸 · 체크 상자는 `theme::{field, area, check}`만 쓴다. 저장 시각은 `domain::{local_time, local_day}`로만 보인다. 저장 형식은 바꾸지 않았다(제목 너비 자동은 기존 선택 값이 비어 있는 상태다).
 - **바꾼 파일**: `src/calculators.rs`(신규), `src/review_compare.rs`, `src/theme.rs`, `src/domain.rs`, `src/settings.rs`, `src/workspace_actions.rs`, `src/workspace.rs`, `src/research_view.rs`, `src/writing/report_list.rs`, `src/library/`, `src/intelligence/` 등과 UI 감사 시나리오, `tests/`, 문서.
-- **검증**: (직접 실행, 2026-12-22) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과(라이브러리 352건). UI 감사 전체 메뉴: 1440×900 다크 169건, 900×600 라이트 168건, 3840×2160 다크 156건 모두 실패 0건. 3840×2160의 종목 · 수집함 묶음은 리뷰 비교의 두 시점 칸을 고치기 직전 빌드로 돌렸다. Windows 실기기는 미실행이다.
+- **검증**: (직접 실행, 2026-12-22) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과(라이브러리 352건). UI 감사 전체 메뉴: 1440×900 다크 169건, 900×600 라이트 168건, 3840×2160 다크 156건 모두 실패 0건. 3840×2160은 최종 빌드로 전체를 다시 돌려 156건 모두 통과했다(배율 100%로만 띄웠다). Windows 실기기는 미실행이다.
 - **넣지 않은 것**: 저장된 리뷰의 자동 요약, 계산 결과의 자동 저장, 새 의존성.
 - **다음 한 단계**: Windows 실기기 확인(위 표).
 

@@ -811,9 +811,12 @@ impl Outline {
                                             }
                                             if let Some(table) = tables.get(&index) {
                                                 ui.push_id((id, index), |ui| {
-                                                    let table_width = (width - margin).min(
-                                                        f32::from(options.visuals.table_maximum),
-                                                    );
+                                                    // As wide as the text around it: a
+                                                    // long cell wraps, so the page keeps
+                                                    // one right edge.
+                                                    let table_width = measure.min(f32::from(
+                                                        options.visuals.table_maximum,
+                                                    ));
                                                     ui.set_max_width(table_width);
                                                     egui::ScrollArea::horizontal()
                                                         .max_width((table_width - 6.).max(1.))
@@ -823,12 +826,13 @@ impl Outline {
                                                                 table_cache.borrow_mut();
                                                             reading_size::apply_premium(
                                                                 ui,
-                                                                (options.size - 2.).clamp(16., 24.),
+                                                                options.size,
                                                                 options.line_height,
                                                             );
                                                             CommonMarkViewer::new()
                                                                 .show(ui, &mut cache, table);
                                                         });
+                                                    ui.add_space(8.);
                                                     ui.set_max_width(measure);
                                                 });
                                             }

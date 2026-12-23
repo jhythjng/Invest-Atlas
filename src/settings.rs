@@ -400,19 +400,23 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
         "줄 간격",
         "본문 글자 크기에 대한 배율입니다. 문서와 리포트 요약 · 공시 본문 · 블로그 글에 함께 쓰입니다.",
         |ui| {
-            changed |= ui
-                .add(egui::Slider::new(&mut layout.line_spacing, 1.3..=2.2).fixed_decimals(2))
-                .changed();
+            changed |= crate::reading_tools::exact(
+                ui,
+                egui::Slider::new(&mut layout.line_spacing, 1.3..=2.2).fixed_decimals(2),
+            )
+            .changed();
         },
     );
     row(
         ui,
-        "문서 너비",
-        "넓은 작업 공간에서 본문이 차지하는 최대 너비입니다. 리포트 요약 · 공시 본문 · 블로그 글의 한 줄도 이 너비를 넘지 않습니다.",
+        "본문 너비",
+        "글 한 줄이 차지하는 최대 너비입니다. 문서 · 리포트 요약 · 공시 본문 · 블로그 글이 함께 쓰고, 가득은 화면 폭을 모두 씁니다.",
         |ui| {
-            changed |= ui
-                .add(egui::Slider::new(&mut layout.document_width, 640.0..=1800.).suffix(" px"))
-                .changed();
+            let mut look = crate::reading_tools::Look::of(layout);
+            if crate::reading_tools::width_row(ui, false, &mut look) {
+                look.apply(layout);
+                changed = true;
+            }
         },
     );
     row(
@@ -462,9 +466,11 @@ fn editor(a: &mut Atlas, ui: &mut egui::Ui) {
                 changed = true;
             }
             if let Some(width) = limit {
-                changed |= ui
-                    .add(egui::Slider::new(width, 280. ..=760.).step_by(20.).suffix(" px"))
-                    .changed();
+                changed |= crate::reading_tools::exact(
+                    ui,
+                    egui::Slider::new(width, 280. ..=760.).step_by(20.).suffix(" px"),
+                )
+                .changed();
             }
         },
     );

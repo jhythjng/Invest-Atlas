@@ -94,6 +94,13 @@ pub(super) fn run(job: Job, progress_dir: &Path) -> Result<Progress> {
     bundle.state.total = cases.len();
     let width = cases[0].size.0 as f32;
     let height = cases[0].size.1 as f32;
+    // WINIT_X11_SCALE_FACTOR=1.75 runs the window at that display scale: the
+    // size asked for stays in pixels, as a 4K screen's does.
+    let scale = std::env::var("WINIT_X11_SCALE_FACTOR")
+        .ok()
+        .and_then(|scale| scale.parse::<f32>().ok())
+        .filter(|scale| (0.5..=4.).contains(scale))
+        .unwrap_or(1.);
     let progress_path = progress_dir.join("progress.json");
     super::write_json(&progress_path, &bundle.state)?;
     let result = Completion::default();
@@ -102,7 +109,7 @@ pub(super) fn run(job: Job, progress_dir: &Path) -> Result<Progress> {
         "Investment Atlas Studio · AI UI Audit",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_inner_size([width, height])
+                .with_inner_size([width / scale, height / scale])
                 .with_decorations(false)
                 .with_icon(crate::theme::icon()),
             persist_window: false,
@@ -235,10 +242,10 @@ impl Runner {
         a.prefs.dark = !case.light;
         crate::improvement_notes_view::audit_reset(a);
         workspace::apply_layout(a, ctx);
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-            case.size.0 as f32,
-            case.size.1 as f32,
-        )));
+        let scale = ctx.native_pixels_per_point().unwrap_or(1.);
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
+            egui::vec2(case.size.0 as f32, case.size.1 as f32) / scale,
+        ));
         let bundle = self.bundle.as_mut().unwrap();
         bundle.state.current = format!("{} · {}", case.menu.name, case.id);
         bundle.begin_case(case);
@@ -661,9 +668,16 @@ impl Runner {
             self.since = Instant::now();
         }
         let step = case.steps[self.step].clone();
-        let size = ctx.screen_rect().size();
-        let correct_size =
-            (size.x - case.size.0 as f32).abs() <= 2. && (size.y - case.size.1 as f32).abs() <= 2.;
+        // In pixels, so a window at 175 % is still 3840×2160.
+        let scale = ctx.native_pixels_per_point().unwrap_or(1.);
+        let screen = ctx.screen_rect().size();
+        let size = screen * scale;
+        let fits = |scale: f32| {
+            (screen.x * scale - case.size.0 as f32).abs() <= 2.
+                && (screen.y * scale - case.size.1 as f32).abs() <= 2.
+        };
+        // Changing 화면 크기 inside a step leaves the window as it was.
+        let correct_size = fits(scale) || fits(ctx.pixels_per_point());
         let monitor_full = ctx.input(|input| input.viewport().fullscreen == Some(true));
         let reader_settings = case.id.contains("-reading-settings-");
         let settings_step = reader_settings && step.id.starts_with("settings-");
@@ -862,14 +876,15 @@ impl Runner {
             let latest = title("최신 투자 인텔리전스").zip(title("최신 텔레그램 분석"));
             latest.is_some_and(|(first, second)| {
                 (first.bounds[1] - second.bounds[1]).abs() <= 2.
-                    && if case.size.0 >= 1456 {
+                    && if case.size.0 as f32 / scale >= 1456. {
                         // Today's focus is a banner above both columns; the
                         // review panel now starts with the ongoing reviews.
                         title("진행 중 투자 검토").is_some_and(|rail| {
                             let width = rail.clip[0] + rail.clip[2] - first.clip[0];
                             (first.bounds[1] - rail.bounds[1]).abs() <= 2.
                                 && rail.bounds[0] > second.bounds[0]
-                                && (case.size.0 != 3840
+                                && (scale != 1.
+                                    || case.size.0 != 3840
                                     || (first.clip[0] - 524.).abs() <= 6.
                                         && (width - 3000.).abs() <= 6.)
                                 && (case.size.0 != 2560 || (width - 2304.).abs() <= 6.)
@@ -1182,7 +1197,7 @@ impl Runner {
                 None
             } else if !dimension_ready {
                 Some(format!(
-                    "요청 창 크기 {}×{}pt, 실제 {:.0}×{:.0}pt. 이 크기는 미검증입니다.",
+                    "요청 창 크기 {}×{}px, 실제 {:.0}×{:.0}px. 이 크기는 미검증입니다.",
                     case.size.0, case.size.1, size.x, size.y
                 ))
             } else if !self.performed {
