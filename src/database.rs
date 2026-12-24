@@ -306,8 +306,8 @@ impl Database {
         );
         // instr is literal: Korean substrings, %, _, and punctuation are not SQL wildcards.
         // FTS5 complements this path for full-word searches; bounded result pages never load bodies.
-        // Timelines and the journal read by entry date, as a diary does; other
-        // lists put the record edited last first.
+        // A list of one kind and a timeline read by the date their rows show,
+        // newest first; a mixed list and the trash put the last change first.
         let mut s = self.conn.prepare(
             "SELECT id,kind,title,date,updated,deleted,
                     CASE WHEN ?4='' THEN substr(json_extract(json,'$.body'),1,96)
@@ -337,7 +337,7 @@ impl Database {
                                   WHERE json_extract(t.value,'$.source')=?12
                                     AND json_extract(t.value,'$.name')=?13) END)
                AND (?11 IS NULL OR coalesce(json_extract(json,'$.decision_process.action'),'')=?11)
-             ORDER BY CASE WHEN ?9 OR ?2='journal' THEN date END DESC,updated DESC,id DESC LIMIT 60 OFFSET ?6",
+             ORDER BY CASE WHEN ?9 OR (?2 IS NOT NULL AND ?1=0) THEN date END DESC,updated DESC,id DESC LIMIT 60 OFFSET ?6",
         )?;
         let fts = format!("\"{}\"", query.replace('"', "\"\""));
         let rows = s.query_map(
@@ -740,7 +740,7 @@ mod draft_attachment_tests {
     use super::*;
 
     #[test]
-    fn the_journal_reads_by_entry_date_and_other_records_by_last_edit() -> Result<()> {
+    fn a_list_of_one_kind_reads_by_the_entry_date_its_rows_show() -> Result<()> {
         let root = tempfile::tempdir()?;
         let mut db = Database::open(root.path())?;
         for kind in [Kind::Journal, Kind::Thesis] {
@@ -769,7 +769,10 @@ mod draft_attachment_tests {
                 .collect())
         };
         assert_eq!(titles(Kind::Journal)?, ["3월", "1월"]);
-        assert_eq!(titles(Kind::Thesis)?, ["1월", "3월"]);
+        assert_eq!(titles(Kind::Thesis)?, ["3월", "1월"]);
+        // A mixed list keeps the last change first.
+        let mixed = db.list_view(&crate::app::Filter::default(), Some(false))?;
+        assert_eq!(mixed[0].title, "1월");
         Ok(())
     }
 

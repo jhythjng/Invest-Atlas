@@ -9,6 +9,7 @@
 | 완료 | [문서 중심 작업 공간 0.20.0](docs/archive/checkpoints/STUDIO-0.20.0.md) | Windows 실기기와 배율 검증은 아래 계획으로 이어간다. |
 | 완료 | [글로벌 인텔리전스 사용성 0.18.0](docs/archive/checkpoints/STUDIO-0.18.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
 | 완료 | [글로벌 투자 인텔리전스 0.17.0](docs/archive/checkpoints/STUDIO-0.17.0.md) | Windows 실기기 검증은 아래 계획에서 이어간다. |
+| 완료 | [전체 화면 재점검](#전체-화면-재점검) | Windows 4K 실기기에서 기록이 많은 종목의 **모든 자료**와 **실적 및 가치**를 열어 확인한다. |
 | 완료 | [4K 표 · 그래프 표시와 글자 크기](#4k-표--그래프-표시와-글자-크기) | Windows 4K 실기기에서 차트가 든 글을 열어 화면 크기 변경이 WebView2에도 적용되는지, 배율 100 · 125%에서 4K 화면 맞춤이 시작할 때 한 번에 맞는지, PNG 저장과 PDF 출력을 확인한다. |
 | 완료 | [본문 잘림과 크기 조절](#본문-잘림과-크기-조절) | Windows 4K 실기기(배율 175% · 200%)에서 넓은 표가 든 글의 오른쪽 끝, WebView2 본문의 너비 단계, Ctrl+마우스 휠을 확인한다. |
 | 완료 | [전체 메뉴 점검과 개선](#전체-메뉴-점검과-개선) | Windows 실기기에서 저장 시각, 계산 화면의 숫자 칸 한글 입력기 동작, 배율 150%의 리포트 보관함 표를 확인한다. |
@@ -37,6 +38,15 @@
 | 대기 | [Windows x64 배포 실기기 검증](#windows-x64-배포-실기기-검증) | Windows 환경에서 0.18.0 ZIP으로 첫 실행을 재현한다. |
 
 상태는 **대기**, **진행**, **차단**, **완료** 중 하나를 사용한다. 대기 항목을 착수로 간주하지 않는다. 이어서 할 작업이 없는 완료 계획은 관련 버전 체크포인트를 연결하고 목록에서 내린다.
+
+## 전체 화면 재점검
+
+- **상태**: 완료 · 2026-12-24. 사용자 요청: "전체적으로 개선해봐".
+- **원인**: 자료 허브가 저장된 종류 이름(`thesis`)을 열거형 이름(`Thesis`)으로 읽으려다 늘 실패해 모든 기록을 연구 노트로 열었다. 기록 목록은 날짜를 보이면서 고친 순서로 정렬했다. 실적 및 가치는 값이 있는지 보지 않고 첫 지표 하나만 켰다.
+- **설계**: 저장 형식 · 스키마 · 네트워크 요청은 그대로다. 한 종류의 목록은 `date DESC, updated DESC`로, 섞인 목록과 휴지통은 전처럼 `updated DESC`로 읽는다.
+- **바꾼 파일**: `src/hub/view.rs`, `src/database.rs`, `src/research_view.rs`, `src/app.rs`, `src/page_kit.rs`, `src/writing/report_list.rs`, `src/library/surface.rs`, `src/intelligence/daily.rs`, `src/telegram/view.rs`, `src/collections.rs`, `src/review_compare.rs`, `src/theme.rs`, `src/workspace.rs`, `src/ui.rs`, `src/improvement_notes_view.rs`(검사 대기 시간), `src/ui_audit/fixtures.rs`, 문서.
+- **검증**: (직접 실행, 2026-12-24) `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`(기본 · `--features ui-audit`), `cargo test --locked` 전체 통과(라이브러리 360건). UI 감사 3840×2160 최종 빌드: 배율 175% 전체 메뉴 157건, 200% 60건 통과. 바뀐 화면은 캡처를 눈으로 확인했다. 웹 보기 자산은 바꾸지 않아 Chromium 검사는 다시 돌리지 않았다. Windows 실기기는 미실행이다.
+- **다음 한 단계**: Windows 실기기 확인(위 표).
 
 ## 4K 표 · 그래프 표시와 글자 크기
 

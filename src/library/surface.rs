@@ -631,6 +631,13 @@ fn list_header(a: &mut Atlas, ui: &mut egui::Ui) {
     let color = ui.visuals().weak_text_color();
     for (label, (x, width)) in report_list::LABELS
         .into_iter()
+        .map(|label| {
+            if label == "출처" {
+                "출처 · 상태"
+            } else {
+                label
+            }
+        })
         .zip(report_columns(rect, a.prefs.layout.reader.list_title_width))
     {
         paint_line(ui, egui::pos2(x, rect.center().y), width, label, 12., color);
@@ -793,10 +800,6 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
         (author_column, author.as_str()),
         (source_column, source.as_str()),
     ] {
-        if x == source_column.0 && value.trim().is_empty() {
-            // Without a source the status takes its line.
-            continue;
-        }
         paint_line(
             ui,
             egui::pos2(x, rect.top() + LINE),
@@ -816,14 +819,9 @@ fn report_row(a: &mut Atlas, ui: &mut egui::Ui, row: &Row, index: usize, mode: u
             weak,
         );
     }
-    let status_y = if source.trim().is_empty() {
-        rect.top() + LINE
-    } else {
-        sub_y
-    };
     status_text(
         ui,
-        egui::pos2(source_column.0, status_y),
+        egui::pos2(source_column.0, sub_y),
         source_column.1,
         status,
     );

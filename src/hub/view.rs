@@ -2,6 +2,7 @@
 
 use super::items::{self, Company, Entity, Filter, Item, ItemKind, Page, Target};
 use super::state::{self, VERIFICATIONS};
+use crate::writing::report_list::{cell, display, plain_header};
 use crate::{app::Atlas, domain::Stock, page_kit, theme};
 use eframe::egui::{self, RichText};
 
@@ -500,25 +501,22 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
                 return;
             }
             page_kit::columns(ui, |ui| {
-                ui.add_sized([86., 18.], egui::Label::new(RichText::new("날짜").small()));
-                ui.add_sized(
-                    [74., 18.],
-                    egui::Label::new(RichText::new("저장소").small()),
-                );
-                ui.label(RichText::new("제목").small());
+                cell(ui, DATE, |ui| plain_header(ui, "날짜"));
+                cell(ui, STORE, |ui| plain_header(ui, "저장소"));
+                plain_header(ui, "제목");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(MENU);
+                    plain_header(ui, "종류 · 출처");
+                });
             });
             for item in a.hub.page.items.clone() {
                 let refuted = item.verification == "refuted";
                 page_kit::row(ui, |ui| {
                     let weak = ui.visuals().weak_text_color();
-                    ui.add_sized(
-                        [86., 20.],
-                        egui::Label::new(RichText::new(&item.date).color(weak)),
-                    );
-                    ui.add_sized([74., 20.], |ui: &mut egui::Ui| {
-                        ui.horizontal(|ui| page_kit::chip(ui, item.kind.label()))
-                            .response
+                    cell(ui, DATE, |ui| {
+                        ui.label(RichText::new(display(&item.date)).color(weak));
                     });
+                    cell(ui, STORE, |ui| page_kit::chip(ui, item.kind.label()));
                     let mut text = RichText::new(&item.title);
                     if refuted {
                         text = text.color(weak).strikethrough();
@@ -555,8 +553,9 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
                                     .color(weak),
                             );
                         }
-                        if !item.detail.is_empty() {
-                            ui.label(RichText::new(clip(&item.detail, 24)).small().color(weak));
+                        let detail = detail(&item);
+                        if !detail.is_empty() {
+                            ui.label(RichText::new(clip(&detail, 24)).small().color(weak));
                         }
                         if item.manual {
                             ui.label(RichText::new("직접 연결").small().color(weak));
@@ -611,6 +610,29 @@ fn list(a: &mut Atlas, ui: &mut egui::Ui, title: &str) {
     }
     if let Some(item) = open_item {
         a.hub.pending = Some(item);
+    }
+}
+
+/// Widths of the 날짜 and 저장소 columns, and the room of a row's ⋯ button.
+const DATE: f32 = 92.;
+const STORE: f32 = 82.;
+const MENU: f32 = 34.;
+
+/// The kind of a stored record, or nothing for an unknown name.
+fn record_kind(item: &Item) -> Option<crate::domain::Kind> {
+    crate::domain::Kind::ALL
+        .into_iter()
+        .find(|kind| kind.key() == item.detail)
+}
+
+/// What a row says beside its title: a record's kind by its Korean name, or
+/// the broker, provider or channel as stored.
+fn detail(item: &Item) -> String {
+    match item.kind {
+        ItemKind::Document => {
+            record_kind(item).map_or_else(String::new, |kind| kind.label(false).to_owned())
+        }
+        _ => item.detail.clone(),
     }
 }
 
@@ -769,8 +791,7 @@ fn open_reader(a: &mut Atlas, item: &Item) {
         }
         ItemKind::Telegram => crate::telegram::open_report(a, item.id.clone()),
         ItemKind::Document => {
-            let kind = serde_json::from_value(serde_json::Value::String(item.detail.clone()))
-                .unwrap_or(crate::domain::Kind::Note);
+            let kind = record_kind(item).unwrap_or(crate::domain::Kind::Note);
             crate::workspace::open_doc(a, item.id.clone(), kind);
         }
     }
@@ -926,5 +947,37 @@ mod tests {
             ]
         );
         assert_eq!(shown("", "hbm"), ["반도체/메모리/HBM"]);
+    }
+}
+
+#[cfg(test)]
+mod detail_tests {
+    use super::*;
+
+    #[test]
+    fn a_record_row_names_its_kind_in_korean() {
+        let mut item = Item {
+            kind: ItemKind::Document,
+            id: String::new(),
+            title: String::new(),
+            date: String::new(),
+            detail: "thesis".into(),
+            batch: String::new(),
+            source_kind: String::new(),
+            verification: String::new(),
+            nature: String::new(),
+            stance: String::new(),
+            manual: false,
+        };
+        assert_eq!(detail(&item), "투자 가설");
+        // Every stored name is known, so a record opens on its own page.
+        for kind in crate::domain::Kind::ALL {
+            item.detail = kind.key().into();
+            assert_eq!(record_kind(&item), Some(kind));
+        }
+        item.detail = "unknown".into();
+        assert_eq!(detail(&item), "");
+        item.kind = ItemKind::Library;
+        assert_eq!(detail(&item), "unknown");
     }
 }

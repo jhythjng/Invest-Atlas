@@ -141,8 +141,7 @@ pub fn show(a: &mut Atlas, ui: &mut egui::Ui) {
     {
         normalize(&mut a.prefs.layout);
     }
-    // A short page keeps its width; on a wide screen it sits in the middle.
-    theme::page(ui, 1250., |ui| {
+    theme::page(ui, theme::WORKSPACE_WIDTH, |ui| {
         let collection = a
             .prefs
             .layout

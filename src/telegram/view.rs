@@ -969,16 +969,20 @@ fn history(a: &mut Atlas, s: &mut State, ui: &mut egui::Ui, search: egui::Id) {
                         });
                         cell(ui, author, |ui| report_list::text(ui, &row.channel));
                         cell(ui, source, |ui| report_list::text(ui, &row.source));
-                        ui.push_id(&row.id, |ui| {
-                            viewer::favorite(a, ui, &format!("telegram:{}", row.id))
-                        });
-                        ui.push_id(("delete", &row.id), |ui| {
-                            ui.add_enabled_ui(!s.busy && !a.removal_pending, |ui| {
-                                if deletion::post_button(ui, a.prefs.english, Some(&row.title))
-                                    .clicked()
-                                {
-                                    remove = Some((row.title.clone(), row.id.clone()));
-                                }
+                        // From the right edge, so the buttons end where the
+                        // list does.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.push_id(("delete", &row.id), |ui| {
+                                ui.add_enabled_ui(!s.busy && !a.removal_pending, |ui| {
+                                    if deletion::post_button(ui, a.prefs.english, Some(&row.title))
+                                        .clicked()
+                                    {
+                                        remove = Some((row.title.clone(), row.id.clone()));
+                                    }
+                                });
+                            });
+                            ui.push_id(&row.id, |ui| {
+                                viewer::favorite(a, ui, &format!("telegram:{}", row.id))
                             });
                         });
                     });

@@ -229,6 +229,12 @@ pub(super) fn seed(db: &mut Database) -> Result<Fixtures> {
             record.stock_ids.push(stock.id.clone());
             record.date = format!("2026-11-{index:02}");
             record.body = "## 가설 검증\n신규 주문과 출하량 차이를 점검합니다.".into();
+            if kind == Kind::Review {
+                let step = f64::from(index);
+                record.price = Some(11_200. + 260. * step - 45. * step * step);
+                record.expected_profit = Some(780. + 12. * step);
+                record.expected_return_pct = Some(18. - 1.4 * step);
+            }
             db.save_document(&record, "합성 기록 이전 분기")?;
         }
     }

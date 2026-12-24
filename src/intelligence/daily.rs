@@ -677,20 +677,23 @@ fn saved_list(a: &mut Atlas, d: &mut Daily, ui: &mut egui::Ui, chosen: &mut Opti
             });
             cell(ui, widths[2], |ui| report_list::text(ui, &item.author));
             cell(ui, widths[3], |ui| report_list::text(ui, &item.source));
-            ui.push_id(&item.batch, |ui| {
-                viewer::favorite(a, ui, &format!("daily:{}", item.batch))
-            });
-            if ui
-                .push_id(("delete", &item.batch), |ui| {
-                    ui.add_enabled_ui(!d.busy && !a.removal_pending, |ui| {
-                        deletion::post_button(ui, a.prefs.english, Some(&item.title)).clicked()
+            // From the right edge, so the buttons end where the list does.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .push_id(("delete", &item.batch), |ui| {
+                        ui.add_enabled_ui(!d.busy && !a.removal_pending, |ui| {
+                            deletion::post_button(ui, a.prefs.english, Some(&item.title)).clicked()
+                        })
+                        .inner
                     })
                     .inner
-                })
-                .inner
-            {
-                ask_delete(a, item.items.clone(), item.title.clone());
-            }
+                {
+                    ask_delete(a, item.items.clone(), item.title.clone());
+                }
+                ui.push_id(&item.batch, |ui| {
+                    viewer::favorite(a, ui, &format!("daily:{}", item.batch))
+                });
+            });
         });
     }
     if !d.related.is_empty() {

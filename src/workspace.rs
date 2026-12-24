@@ -1803,7 +1803,7 @@ pub fn header(a: &mut Atlas, ctx: &egui::Context) {
                     + available.min(crate::research_desk::MAX_WIDTH)
                     + (available - crate::research_desk::MAX_WIDTH).max(0.) / 2.
             } else if let Some(edge) = theme::page_edge(ctx) {
-                // Ends where the centred page column ends.
+                // Ends where the widest centred page ends.
                 (edge - ui.max_rect().left()).max(rail_width)
             } else {
                 theme::WORKSPACE_WIDTH + rail_width

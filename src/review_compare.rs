@@ -117,7 +117,7 @@ pub(crate) fn show(a: &mut Atlas, ui: &mut egui::Ui) {
 fn heading(a: &Atlas, ui: &mut egui::Ui, note: &str, actions: impl FnOnce(&mut egui::Ui)) {
     page_kit::header(
         ui,
-        a.t("기록 · 비교", "Records · Compare"),
+        a.t("종목 · 분석 도구", "Companies · Tools"),
         a.t("과거와 현재의 판단", "Then and now"),
         note,
         actions,

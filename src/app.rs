@@ -1365,7 +1365,8 @@ impl Atlas {
                         self.desk.samples = data.samples;
                         self.desk.weights = data.weights;
                         if !self.desk.metrics.iter().any(|v| *v) {
-                            self.desk.metrics[0] = true;
+                            // Every metric some review recorded.
+                            self.desk.metrics.fill(true);
                         }
                     }
                 }

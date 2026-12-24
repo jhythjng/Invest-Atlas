@@ -19,8 +19,11 @@ pub(crate) fn widths(available: f32, title_limit: Option<f32>) -> [f32; 4] {
 }
 
 pub(crate) fn cell(ui: &mut egui::Ui, width: f32, item: impl FnOnce(&mut egui::Ui)) {
+    // As tall as a button, so a cell holding one does not grow past its
+    // neighbours and set its text lower than theirs.
+    let height = ui.spacing().interact_size.y.max(25.);
     ui.allocate_ui_with_layout(
-        egui::vec2(width, 25.),
+        egui::vec2(width, height),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.set_width(width);
@@ -45,13 +48,13 @@ pub(crate) fn sort_header(
     } else {
         egui::RichText::new(label).small().weak()
     };
-    let response = ui
-        .scope(|ui| {
-            ui.spacing_mut().button_padding = egui::Vec2::ZERO;
-            ui.add(egui::Button::new(caption).frame(false))
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-        })
-        .inner
+    // Added to the row itself, not to a scope inside it, which would start at
+    // the row's middle and hang below the plain captions.
+    let padding = std::mem::take(&mut ui.spacing_mut().button_padding);
+    let response = ui.add(egui::Button::new(caption).frame(false));
+    ui.spacing_mut().button_padding = padding;
+    let response = response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text("눌러서 정렬 · 다시 누르면 방향 전환");
     crate::ui_audit::mark(ui, &response, &format!("{label} 정렬"), "button");
     response

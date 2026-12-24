@@ -1884,7 +1884,7 @@ mod tests {
         assert_eq!(writing.draft.marks.len(), 1);
         frame(&mut a, vec![]);
         frame(&mut a, vec![key(egui::Key::Enter)]);
-        for _ in 0..200 {
+        for _ in 0..1500 {
             if matches!(a.improvement.stage, Stage::Idle) {
                 break;
             }

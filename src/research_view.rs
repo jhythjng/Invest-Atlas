@@ -3,7 +3,7 @@ use crate::{
     app::{Atlas, Command, Page},
     database::Database,
     domain::{Kind, Stock},
-    theme,
+    page_kit, theme,
 };
 use chrono::{Datelike, NaiveDate};
 use eframe::egui::{self, Color32, RichText, Stroke};
@@ -269,88 +269,125 @@ fn edit_financial_cell(a: &mut Atlas, ui: &mut egui::Ui) {
     }
 }
 
-fn view_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    let text = if selected {
-        theme::headline(label, egui::TextStyle::Button.resolve(ui.style()).size)
-            .color(ui.visuals().hyperlink_color)
-    } else {
-        RichText::new(label)
-    };
-    ui.add(
-        egui::Button::new(text)
-            .selected(selected)
-            .corner_radius(7)
-            .min_size(egui::vec2(0., 30.)),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
+/// 실적 및 가치: what the reviews recorded, as charts, a comparison or a table.
 fn charts(a: &mut Atlas, ui: &mut egui::Ui) {
-    ui.weak(a.t(
-        "리뷰별 마지막 저장값 · 최근 240개 리뷰",
-        "Latest saved values from up to 240 reviews",
-    ));
-    ui.horizontal_wrapped(|ui| {
-        for (table, compare, ko, en) in [
-            (false, false, "개별 차트", "Charts"),
-            (false, true, "변화율 비교", "Change comparison"),
-            (true, false, "데이터 표", "Data table"),
-        ] {
-            let selected = a.desk.show_finance_table == table
-                && (table || a.desk.compare_finance_trends == compare);
-            if view_button(ui, a.t(ko, en), selected).clicked() {
-                a.desk.show_finance_table = table;
-                a.desk.compare_finance_trends = compare;
-            }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        let period_options = [
-            (30, a.t("1개월", "1 month")),
-            (90, a.t("3개월", "3 months")),
-            (365, a.t("1년", "1 year")),
-            (0, a.t("전체 기간", "All time")),
-        ];
-        let period = period_options
-            .iter()
-            .find(|(days, _)| *days == a.desk.days)
-            .map_or(period_options[3].1, |(_, label)| *label);
-        ui.label(a.t("기간", "Period"));
-        egui::ComboBox::from_id_salt("finance-period")
-            .selected_text(period)
-            .show_ui(ui, |ui| {
-                for (days, label) in period_options {
-                    ui.selectable_value(&mut a.desk.days, days, label);
-                }
-            });
-        if !a.desk.show_finance_table && !a.desk.compare_finance_trends {
-            let selected = a.desk.metrics.iter().filter(|&&visible| visible).count();
-            ui.menu_button(
-                format!(
-                    "{} {selected}/{} ▼",
-                    a.t("표시 지표", "Metrics"),
-                    METRICS.len()
-                ),
-                |ui| {
-                    for (visible, name) in a.desk.metrics.iter_mut().zip(METRICS) {
-                        crate::theme::check(ui, visible, name);
-                    }
-                },
-            );
-        }
-    });
-    let cutoff = chrono::Local::now().date_naive() - chrono::Duration::days(a.desk.days);
-    let points: Vec<_> = a
+    let days = a.desk.days;
+    let cutoff = chrono::Local::now().date_naive() - chrono::Duration::days(days);
+    let points: Vec<Point> = a
         .desk
         .points
         .iter()
-        .filter(|p| a.desk.days == 0 || p.date >= cutoff)
+        .filter(|p| days == 0 || p.date >= cutoff)
+        .cloned()
         .collect();
+    let recorded: [bool; METRICS.len()] =
+        std::array::from_fn(|i| points.iter().any(|p| p.values[i].is_some()));
+    let count = (!points.is_empty())
+        .then(|| page_kit::count(points.len(), points.len() >= 240, a.prefs.english));
+    let title = a.t("리뷰에 적은 값", "Values from reviews");
+    page_kit::list(
+        ui,
+        title,
+        count.as_deref(),
+        |_| {},
+        |ui| {
+            ui.horizontal_wrapped(|ui| chart_controls(a, ui, &recorded));
+            ui.add_space(6.);
+            if points.is_empty() {
+                let (title, note) = if days == 0 {
+                    (
+                        a.t("아직 종목 리뷰가 없습니다.", "No reviews yet."),
+                        a.t(
+                            "투자 판단 → 종목 리뷰에서 리뷰를 쓰고 주가나 예상 순이익을 적으면 여기에 추이가 그려집니다.",
+                            "Write a review with a price or expected profit to see its trend here.",
+                        ),
+                    )
+                } else {
+                    (
+                        a.t(
+                            "이 기간에 쓴 리뷰가 없습니다.",
+                            "No reviews in this period.",
+                        ),
+                        a.t("기간을 전체로 바꿔 보세요.", "Try all time."),
+                    )
+                };
+                page_kit::list_empty(ui, title, note);
+            } else {
+                chart_body(a, ui, &points, &recorded);
+            }
+        },
+    );
+}
+
+/// The view switch, the period and, for the charts, which metrics to draw.
+fn chart_controls(a: &mut Atlas, ui: &mut egui::Ui, recorded: &[bool; METRICS.len()]) {
+    let views = [
+        a.t("개별 차트", "Charts"),
+        a.t("변화율 비교", "Change comparison"),
+        a.t("데이터 표", "Data table"),
+    ];
+    let current = match (a.desk.show_finance_table, a.desk.compare_finance_trends) {
+        (true, _) => 2,
+        (false, true) => 1,
+        (false, false) => 0,
+    };
+    if let Some(chosen) = page_kit::segmented(ui, &views, current) {
+        a.desk.show_finance_table = chosen == 2;
+        a.desk.compare_finance_trends = chosen == 1;
+    }
+    let period_options = [
+        (30, a.t("1개월", "1 month")),
+        (90, a.t("3개월", "3 months")),
+        (365, a.t("1년", "1 year")),
+        (0, a.t("전체 기간", "All time")),
+    ];
+    let period = period_options
+        .iter()
+        .find(|(days, _)| *days == a.desk.days)
+        .map_or(period_options[3].1, |(_, label)| *label);
+    egui::ComboBox::from_id_salt("finance-period")
+        .selected_text(period)
+        .show_ui(ui, |ui| {
+            for (days, label) in period_options {
+                ui.selectable_value(&mut a.desk.days, days, label);
+            }
+        });
+    if current == 0 {
+        let of = recorded.iter().filter(|&&on| on).count();
+        let shown = drawn(&a.desk.metrics, recorded).len();
+        ui.menu_button(
+            format!("{} {shown}/{of} ▼", a.t("표시 지표", "Metrics")),
+            |ui| {
+                for (i, name) in METRICS.iter().enumerate() {
+                    // A metric no review recorded has nothing to draw.
+                    ui.add_enabled_ui(recorded[i], |ui| {
+                        crate::theme::check(ui, &mut a.desk.metrics[i], *name);
+                    });
+                }
+            },
+        );
+    }
+}
+
+/// The metrics to draw: the chosen ones that some review recorded.
+fn drawn(chosen: &[bool; METRICS.len()], recorded: &[bool; METRICS.len()]) -> Vec<usize> {
+    (0..METRICS.len())
+        .filter(|&i| chosen[i] && recorded[i])
+        .collect()
+}
+
+fn chart_body(
+    a: &mut Atlas,
+    ui: &mut egui::Ui,
+    points: &[Point],
+    recorded: &[bool; METRICS.len()],
+) {
+    let refs: Vec<&Point> = points.iter().collect();
     if a.desk.show_finance_table {
         let previous = a.prefs.layout.financial_table;
         financial_table(
             ui,
-            &points,
+            &refs,
             &mut a.desk.finance_sort,
             &mut a.error,
             &mut a.desk.finance_edit,
@@ -363,33 +400,77 @@ fn charts(a: &mut Atlas, ui: &mut egui::Ui) {
         return;
     }
     if a.desk.compare_finance_trends {
-        compare_financial_trends(ui, &points);
+        compare_financial_trends(ui, &refs);
         return;
     }
-    if !a.desk.metrics.iter().any(|&visible| visible) {
-        ui.weak(a.t(
-            "메뉴에서 표시할 지표를 선택하세요.",
-            "Choose metrics to display in the menu.",
-        ));
+    let shown = drawn(&a.desk.metrics, recorded);
+    if shown.is_empty() {
+        page_kit::list_empty(
+            ui,
+            a.t("그릴 지표가 없습니다.", "Nothing to draw."),
+            a.t(
+                "표시 지표에서 볼 지표를 고르세요.",
+                "Choose metrics to display in the menu.",
+            ),
+        );
         return;
     }
+    const CHART: f32 = 520.;
+    let gap = page_kit::GAP;
+    let columns = (((ui.available_width() + gap) / (CHART + gap)) as usize).clamp(1, 3);
     egui::ScrollArea::vertical()
         .id_salt("finance-charts")
+        .auto_shrink([false, true])
         .show(ui, |ui| {
-            for (i, name) in METRICS.iter().enumerate() {
-                if !a.desk.metrics[i] {
-                    continue;
-                }
-                ui.add_space(12.);
-                ui.strong(*name);
-                let series = points
-                    .iter()
-                    .map(|p| (p.date, p.values[i]))
-                    .collect::<Vec<_>>();
-                plot(ui, &series, name);
+            ui.spacing_mut().item_spacing.x = gap;
+            for row in shown.chunks(columns) {
+                ui.columns(columns, |cells| {
+                    for (ui, &metric) in cells.iter_mut().zip(row) {
+                        metric_chart(ui, points, metric);
+                    }
+                });
+                ui.add_space(gap);
             }
         });
 }
+
+/// One metric: its name and latest value over its trend.
+fn metric_chart(ui: &mut egui::Ui, points: &[Point], metric: usize) {
+    let name = METRICS[metric];
+    let series: Vec<_> = points.iter().map(|p| (p.date, p.values[metric])).collect();
+    ui.horizontal(|ui| {
+        ui.strong(name);
+        if let Some(value) = series.iter().rev().find_map(|(_, value)| *value) {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(theme::headline(plain_number(value), 16.));
+            });
+        }
+    });
+    plot(ui, &series, name);
+}
+
+/// A value with thousands separators and at most two decimals.
+fn plain_number(value: f64) -> String {
+    let text = format!("{:.2}", value.abs());
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
+    let mut out = String::new();
+    for (i, digit) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    let part = part.trim_end_matches('0');
+    if !part.is_empty() {
+        out.push('.');
+        out.push_str(part);
+    }
+    if value < 0. && out != "0" {
+        out.insert(0, '−');
+    }
+    out
+}
+
 const COMPARISON_METRICS: [(usize, &str, Color32, Color32); 3] = [
     (
         0,
@@ -997,9 +1078,11 @@ fn finance_row_cells<const N: usize>(
 }
 
 pub fn plot(ui: &mut egui::Ui, points: &[(NaiveDate, Option<f64>)], name: &str) {
+    /// Points from which looking closer at the latest ones helps.
+    const ZOOMED: usize = 24;
     let zoom_id = ui.make_persistent_id(("chart-zoom", name));
     let mut zoom = ui.data(|d| d.get_temp::<usize>(zoom_id)).unwrap_or(1);
-    if points.len() > 1 {
+    if points.len() >= ZOOMED {
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(zoom < points.len(), egui::Button::new("＋"))
@@ -1018,6 +1101,8 @@ pub fn plot(ui: &mut egui::Ui, points: &[(NaiveDate, Option<f64>)], name: &str) 
             ui.small(format!("{zoom}×"));
         });
         ui.data_mut(|d| d.insert_temp(zoom_id, zoom));
+    } else {
+        zoom = 1;
     }
     let count = points.len().div_ceil(zoom).max(2).min(points.len());
     let points = &points[points.len() - count..];
@@ -1026,52 +1111,101 @@ pub fn plot(ui: &mut egui::Ui, points: &[(NaiveDate, Option<f64>)], name: &str) 
         ui.small("입력된 값이 없습니다.");
         return;
     }
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 96.), egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 4., ui.visuals().faint_bg_color);
-    let plot = rect.shrink(12.);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().max(80.), 150.),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6., ui.visuals().faint_bg_color);
     let min = values.iter().copied().fold(f64::INFINITY, f64::min);
     let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let first = points.first().unwrap().0;
-    let last = points.last().unwrap().0;
-    let span = (last - first).num_days().max(1) as f32;
+    let weak = ui.visuals().weak_text_color();
+    let font = crate::theme::chart_font(ui);
+    let label = |value: f64| painter.layout_no_wrap(plain_number(value), font.clone(), weak);
+    let scale = if max > min { vec![max, min] } else { vec![max] };
+    let labels: Vec<_> = scale.iter().map(|value| (*value, label(*value))).collect();
+    let room = labels.iter().map(|(_, g)| g.size().x).fold(0., f32::max);
+    let plot = egui::Rect::from_min_max(
+        rect.min + egui::vec2(14., 16.),
+        rect.max - egui::vec2(room + 22., 32.),
+    );
+    let y_at = |value: f64| {
+        if max > min {
+            plot.bottom() - plot.height() * ((value - min) / (max - min)) as f32
+        } else {
+            plot.center().y
+        }
+    };
+    for (value, galley) in labels {
+        let y = y_at(value);
+        painter.hline(
+            plot.x_range(),
+            y,
+            Stroke::new(1_f32, ui.visuals().window_stroke.color),
+        );
+        let at = egui::pos2(plot.right() + 10., y - galley.size().y / 2.);
+        painter.galley(at, galley, weak);
+    }
+    let first = points[0].0;
+    let last = points[points.len() - 1].0;
+    let x_at = |date: NaiveDate| {
+        if last == first {
+            plot.center().x
+        } else {
+            let span = (last - first).num_days() as f32;
+            plot.left() + plot.width() * (date - first).num_days() as f32 / span
+        }
+    };
+    let dates = if first == last {
+        vec![(plot.center().x, egui::Align2::CENTER_BOTTOM, first)]
+    } else {
+        vec![
+            (plot.left(), egui::Align2::LEFT_BOTTOM, first),
+            (plot.right(), egui::Align2::RIGHT_BOTTOM, last),
+        ]
+    };
+    for (x, align, date) in dates {
+        painter.text(
+            egui::pos2(x, rect.bottom() - 7.),
+            align,
+            date.format("%Y.%m.%d").to_string(),
+            font.clone(),
+            weak,
+        );
+    }
     let accent = ui.visuals().hyperlink_color;
     let mut prev = None;
-    let mut nearest = None;
-    for p in points {
-        let x = plot.left() + plot.width() * (p.0 - first).num_days() as f32 / span;
-        if let Some(v) = p.1 {
-            let y = if max > min {
-                plot.bottom() - plot.height() * ((v - min) / (max - min)) as f32
-            } else {
-                plot.center().y
-            };
-            let pos = egui::pos2(x, y);
-            if let Some(from) = prev {
-                ui.painter()
-                    .line_segment([from, pos], Stroke::new(1.6_f32, accent));
-            }
-            if points.len() < 3 {
-                ui.painter().circle_filled(pos, 2.5, accent);
-            }
-            prev = Some(pos);
-            if let Some(mouse) = response.hover_pos() {
-                let dist = mouse.distance(pos);
-                if nearest.is_none_or(|(d, _, _)| dist < d) {
-                    nearest = Some((dist, p.0, v));
-                }
-            }
-        } else {
+    let mut nearest: Option<(f32, egui::Pos2, NaiveDate, f64)> = None;
+    let mut end = None;
+    for (index, (date, value)) in points.iter().enumerate() {
+        let Some(value) = *value else {
             prev = None;
+            continue;
+        };
+        let pos = egui::pos2(x_at(*date), y_at(value));
+        if let Some(from) = prev {
+            painter.line_segment([from, pos], Stroke::new(2_f32, accent));
+        } else if points.get(index + 1).is_none_or(|p| p.1.is_none()) {
+            // A value with no neighbour has no line to show it.
+            painter.circle_filled(pos, 3., accent);
+        }
+        prev = Some(pos);
+        end = Some(pos);
+        if let Some(mouse) = response.hover_pos() {
+            let distance = (mouse.x - pos.x).abs();
+            if nearest.is_none_or(|(d, ..)| distance <= d) {
+                nearest = Some((distance, pos, *date, value));
+            }
         }
     }
-    if let Some((_, date, v)) = nearest {
-        response.on_hover_text(format!("{date} · {name} · {v:.2}"));
+    let ring = Stroke::new(2_f32, ui.visuals().faint_bg_color);
+    if let Some((_, pos, date, value)) = nearest {
+        painter.vline(pos.x, plot.y_range(), Stroke::new(1_f32, weak));
+        painter.circle(pos, 4.5, accent, ring);
+        response.on_hover_text(format!("{date} · {name} · {}", plain_number(value)));
+    } else if let Some(pos) = end {
+        painter.circle(pos, 4.5, accent, ring);
     }
-    ui.small(format!(
-        "{first} — {last}     최소 {min:.2}  /  최대 {max:.2}"
-    ));
 }
 /// Least height the report and study boards need below the company header.
 const BOARD_MIN: f32 = 380.;
@@ -1382,7 +1516,7 @@ fn asset_price(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) {
         .join("  ·  ");
     ui.horizontal_top(|ui| {
         let (tile, _) = ui.allocate_exact_size(egui::vec2(56., 56.), egui::Sense::hover());
-        crate::page_kit::monogram(ui, tile, &stock.name, &stock.industry);
+        page_kit::monogram(ui, tile, &stock.name, &stock.industry);
         ui.add_space(4.);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.;
@@ -1427,8 +1561,7 @@ fn asset_price(a: &mut Atlas, ui: &mut egui::Ui, stock: &Stock) {
             ui.horizontal_wrapped(|ui| {
                 ui.add(egui::Label::new(theme::headline(&stock.name, 30.)).wrap());
                 if !stock.industry.trim().is_empty() {
-                    let (tile, ink) =
-                        crate::page_kit::industry_colors(ui.visuals(), &stock.industry);
+                    let (tile, ink) = page_kit::industry_colors(ui.visuals(), &stock.industry);
                     egui::Frame::new()
                         .fill(tile)
                         .corner_radius(9)
@@ -1772,7 +1905,7 @@ fn company_tabs(a: &mut Atlas, ui: &mut egui::Ui) {
     // then instead of cutting off the last tabs.
     let chosen = egui::ScrollArea::horizontal()
         .id_salt("company-tabs")
-        .show(ui, |ui| crate::page_kit::segmented(ui, &labels, current))
+        .show(ui, |ui| page_kit::segmented(ui, &labels, current))
         .inner;
     if let Some(index) = chosen {
         current = index;
@@ -1852,6 +1985,7 @@ fn timeline_filters(a: &mut Atlas, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod financial_tests {
+    use super::{drawn, plain_number, METRICS};
     use super::{financial_workbook, Database, FinancialField, Kind, NaiveDate, Point};
     use std::io::{Cursor, Read};
 
@@ -2115,6 +2249,26 @@ mod financial_tests {
         assert_eq!(super::spreadsheet_text("=1+1"), "'=1+1");
         assert_eq!(super::spreadsheet_text("Q3\t공시"), "Q3 공시");
         Ok(())
+    }
+
+    #[test]
+    fn chart_numbers_carry_separators_and_drop_empty_decimals() {
+        assert_eq!(plain_number(12_400.), "12,400");
+        assert_eq!(plain_number(1_234_567.5), "1,234,567.5");
+        assert_eq!(plain_number(-1_000.25), "−1,000.25");
+        assert_eq!(plain_number(-0.001), "0");
+        assert_eq!(plain_number(999.), "999");
+    }
+
+    #[test]
+    fn only_chosen_metrics_with_a_value_are_drawn() {
+        let mut recorded = [false; METRICS.len()];
+        recorded[1] = true;
+        recorded[7] = true;
+        let mut chosen = [true; METRICS.len()];
+        assert_eq!(drawn(&chosen, &recorded), [1, 7]);
+        chosen[1] = false;
+        assert_eq!(drawn(&chosen, &recorded), [7]);
     }
 
     #[test]

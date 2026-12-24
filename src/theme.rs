@@ -30,20 +30,21 @@ pub(crate) fn workspace<R>(
 
 /// A page column: as wide as `maximum` at most and centred in the room
 /// left over, so a 4K window keeps even margins on both sides instead of an
-/// empty strip on the right. The toolbar reads the column's right edge from
-/// [`page_edge`] to end where the page does.
+/// empty strip on the right. The toolbar ends at [`page_edge`], the edge of
+/// the widest column, so its buttons stay put when a narrower page opens.
 pub(crate) fn page<R>(
     ui: &mut egui::Ui,
     maximum: f32,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let mut rect = ui.available_rect_before_wrap();
+    let edge = rect.right() - (rect.width() - maximum.max(WORKSPACE_WIDTH)).max(0.) / 2.;
     let spare = (rect.width() - maximum).max(0.);
     rect.min.x += spare / 2.;
     rect.set_width(rect.width().min(maximum));
     let pass = ui.ctx().cumulative_pass_nr();
     ui.ctx()
-        .data_mut(|data| data.insert_temp(page_edge_id(), (pass, rect.right())));
+        .data_mut(|data| data.insert_temp(page_edge_id(), (pass, edge)));
     ui.allocate_new_ui(
         egui::UiBuilder::new()
             .max_rect(rect)
@@ -61,7 +62,7 @@ fn page_edge_id() -> egui::Id {
     egui::Id::new("page-column-edge")
 }
 
-/// The right edge of the page column drawn in the last pass, if a page
+/// The right edge of the widest page column in the last pass, if a page
 /// column was drawn then.
 pub(crate) fn page_edge(ctx: &egui::Context) -> Option<f32> {
     let (pass, right) = ctx.data(|data| data.get_temp::<(u64, f32)>(page_edge_id()))?;

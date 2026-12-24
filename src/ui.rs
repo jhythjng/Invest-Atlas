@@ -253,7 +253,9 @@ fn render_screens(a: &mut Atlas, ctx: &egui::Context) {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&a.status).small().color(theme_colors.muted));
+                    if status_current(a, ctx) {
+                        ui.label(RichText::new(&a.status).small().color(theme_colors.muted));
+                    }
                     deletion::undo_button(a, ui);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
@@ -756,6 +758,25 @@ pub(crate) fn documents(a: &mut Atlas, ui: &mut egui::Ui) {
         a.desk.multi = !a.desk.multi;
         a.desk.chosen.clear();
     }
+}
+
+/// Whether the save strip still shows its message. A notice about one screen
+/// goes once another is open and it has been there a few seconds; saving in
+/// progress and a failed save stay until they change.
+fn status_current(a: &Atlas, ctx: &egui::Context) -> bool {
+    let id = egui::Id::new("save-strip-notice");
+    let now = ctx.input(|input| input.time);
+    let place = (a.prefs.page, a.active_stock.clone());
+    let seen = ctx.data(|data| data.get_temp::<(String, (Page, Option<String>), f64)>(id));
+    let (origin, since) = match seen {
+        Some((status, origin, since)) if status == a.status => (origin, since),
+        _ => {
+            let status = (a.status.clone(), place, now);
+            ctx.data_mut(|data| data.insert_temp(id, status));
+            return true;
+        }
+    };
+    origin == place || now - since < 6. || a.save_failed || a.pending > 0
 }
 
 /// A record page (journal, market and industry notes, theses, calendar,

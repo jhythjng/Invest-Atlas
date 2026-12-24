@@ -292,8 +292,8 @@ pub(crate) fn list<R>(
 pub(crate) const SEARCH_WIDTH: f32 = 440.;
 
 /// The search field that opens a list's filter row, the same on every list:
-/// field look, width, and a clear button in a fixed slot after it so the
-/// filters beside it do not move while typing. `room` is the width kept for
+/// field look, width, and a clear button inside its right end, so the filters
+/// sit right beside it and do not move while typing. `room` is the width kept for
 /// those filters. `changed()` is also true when the clear button emptied it.
 pub(crate) fn search(
     ui: &mut egui::Ui,
@@ -303,22 +303,38 @@ pub(crate) fn search(
     room: f32,
 ) -> egui::Response {
     const CLEAR: f32 = 22.;
-    let width = (ui.available_width() - room - CLEAR - ui.spacing().item_spacing.x)
-        .clamp(160., SEARCH_WIDTH);
+    let width =
+        (ui.available_width() - room - ui.spacing().item_spacing.x).clamp(160., SEARCH_WIDTH);
     let mut response = ui.add(
         theme::field(query)
             .id(id)
             .hint_text(hint)
+            .margin(egui::Margin {
+                left: 10,
+                right: CLEAR as i8 + 4,
+                top: 5,
+                bottom: 5,
+            })
             .desired_width(width),
     );
-    let (slot, _) = ui.allocate_exact_size(vec2(CLEAR, theme::FIELD_HEIGHT), Sense::hover());
     if !query.is_empty() {
+        let slot = Rect::from_center_size(
+            pos2(
+                response.rect.right() - CLEAR / 2. - 2.,
+                response.rect.center().y,
+            ),
+            vec2(CLEAR, CLEAR),
+        );
+        // In its own layer of layout, so the row's cursor stays where the
+        // field left it.
         let clear = ui
+            .new_child(egui::UiBuilder::new().max_rect(slot))
             .put(
                 slot,
                 egui::Button::new(RichText::new("×").color(ui.visuals().weak_text_color()))
                     .frame(false),
             )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text("검색어 지우기");
         crate::ui_audit::mark(ui, &clear, "검색어 지우기", "button");
         if clear.clicked() {
